@@ -9,7 +9,7 @@ import {
   RateLimitError,
   VERSION,
 } from "../src/index.js";
-import { client, fail, mockFetch, ok } from "./helpers.js";
+import { client, fail, mockFetch, ok, stalledResponse } from "./helpers.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -145,6 +145,38 @@ describe("Imagine client", () => {
       ),
     );
     await expect(client({ timeoutMs: 20 }).models.cost()).rejects.toThrow(/timed out after 20 ms/);
+  });
+
+  it("treats a body that stalls past the timeout as a timeout: retried for a GET", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        calls += 1;
+        return calls === 1 ? stalledResponse(init.signal) : new Response(JSON.stringify({ status: "success", data: { ok: true } }));
+      }),
+    );
+    await expect(client({ timeoutMs: 20, maxRetries: 1 }).models.cost()).resolves.toEqual({ ok: true });
+    expect(calls).toBe(2);
+  });
+
+  it("treats a body that stalls past the timeout as a timeout: ConnectionError for a POST, not retried", async () => {
+    const fetch = vi.fn(async (_url: unknown, init: RequestInit) => stalledResponse(init.signal));
+    vi.stubGlobal("fetch", fetch);
+    const error = await client({ timeoutMs: 20, maxRetries: 2 })
+      .image.generate({ model: "m", input: {} }, { wait: false })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect((error as Error).message).toMatch(/timed out after 20 ms/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("rethrows the caller's reason when they abort while the body is read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => stalledResponse(init.signal)));
+    const controller = new AbortController();
+    const promise = client({ timeoutMs: 5000 }).models.cost({ signal: controller.signal });
+    setTimeout(() => controller.abort(new Error("cancelled mid-body")), 10);
+    await expect(promise).rejects.toThrow("cancelled mid-body");
   });
 
   it("stops when the caller aborts", async () => {

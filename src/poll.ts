@@ -42,5 +42,32 @@ export async function poll<T>(
   }
 }
 
+/**
+ * An AbortSignal that fires on the caller's signal or after `ms`. Call `done()` once the work ends.
+ * (AbortSignal.any and AbortSignal.timeout together would need Node 20.)
+ */
+export interface LinkedSignal {
+  signal: AbortSignal;
+  timedOut: boolean;
+  done: () => void;
+}
+
+export function linkSignal(ms: number, signal: AbortSignal | undefined): LinkedSignal {
+  const controller = new AbortController();
+  const state: LinkedSignal = { signal: controller.signal, timedOut: false, done: () => {} };
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    controller.abort();
+  }, ms);
+  const onAbort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) controller.abort(signal.reason);
+  else signal?.addEventListener("abort", onAbort, { once: true });
+  state.done = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
+  };
+  return state;
+}
+
 /** Thrown inside a `poll` check to try again after the interval. */
 export const Retry = Symbol("Retry");

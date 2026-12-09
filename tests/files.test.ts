@@ -2,8 +2,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ImagineError } from "../src/index.js";
-import { client, fail, mockFetch, ok } from "./helpers.js";
+import { ConnectionError, ImagineError } from "../src/index.js";
+import { client, fail, mockFetch, ok, stalledResponse } from "./helpers.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -94,6 +94,77 @@ describe("files.upload", () => {
     const put = await client().files.upload(new Uint8Array([1]), { contentType: "image/png" }).catch((e: unknown) => e);
     expect(put).toBeInstanceOf(ImagineError);
     expect(put).toMatchObject({ status: 403 });
+  });
+});
+
+describe("files.upload timeouts", () => {
+  const createdBody = JSON.stringify(created.body);
+
+  it("times out a stalled PUT with ConnectionError instead of hanging", async () => {
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        call += 1;
+        if (call === 1) return new Response(createdBody, { status: 201 });
+        return new Promise<Response>((_, reject) =>
+          init.signal!.addEventListener("abort", () => reject(new Error("aborted")), { once: true }),
+        );
+      }),
+    );
+    const error = await client({ timeoutMs: 20 })
+      .files.upload(new Uint8Array([1]), { contentType: "image/png" })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect((error as Error).message).toMatch(/Upload timed out after 0 s/);
+    expect(call).toBe(2);
+  });
+
+  it("times out a PUT whose reply stalls", async () => {
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        call += 1;
+        return call === 1 ? new Response(createdBody, { status: 201 }) : stalledResponse(init.signal);
+      }),
+    );
+    await expect(client({ timeoutMs: 20 }).files.upload(new Uint8Array([1]), { contentType: "image/png" })).rejects.toThrow(
+      /Upload timed out/,
+    );
+  });
+
+  it("turns a network failure on the PUT into ConnectionError", async () => {
+    mockFetch(created, new TypeError("fetch failed"));
+    const error = await client().files.upload(new Uint8Array([1]), { contentType: "image/png" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect((error as Error).message).toMatch(/Upload failed: TypeError: fetch failed/);
+  });
+
+  it("gives the PUT 4 s per MB on top of timeoutMs", async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        call += 1;
+        if (call === 1) return new Response(createdBody, { status: 201 });
+        return new Promise<Response>((_, reject) =>
+          init.signal!.addEventListener("abort", () => {
+            aborted = true;
+            reject(new Error("aborted"));
+          }),
+        );
+      }),
+    );
+    const twoMB = new Uint8Array(2 * 1024 * 1024);
+    const promise = client({ timeoutMs: 1000 }).files.upload(twoMB, { contentType: "video/mp4" }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(1000 + 8000 - 1);
+    expect(aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(aborted).toBe(true);
+    expect(await promise).toBeInstanceOf(ConnectionError);
   });
 });
 

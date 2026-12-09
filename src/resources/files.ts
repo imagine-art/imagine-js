@@ -1,10 +1,14 @@
 import type { Imagine } from "../client.js";
-import { ImagineError, InternalServerError } from "../errors.js";
-import { poll, Retry } from "../poll.js";
+import { ConnectionError, ImagineError, InternalServerError } from "../errors.js";
+import { linkSignal, poll, Retry } from "../poll.js";
 import type { FileSummary, ListParams, Page, RequestOptions, UploadedFile, UploadOptions } from "../types.js";
 
 const MAX_BYTES = 100 * 1024 * 1024;
+// The API doesn't return an asset URL, so it is built from the id. This host serves uploads made through
+// both the production and the dev API (checked 2026-12-09), so it doesn't follow `baseURL`.
 const ASSET_URL = "https://asset.imagine.art/processed/";
+// The upload's timeout: the client's timeoutMs plus 4 s per MB, i.e. at least 256 KB/s (about 7.7 min for 100 MB).
+const MS_PER_MB = 4000;
 
 const TYPES: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
@@ -42,12 +46,26 @@ export class Files {
       { body: { content_type: contentType, content_length: size }, signal: options.signal },
     );
     // A signed storage URL: it must not get the API key.
-    const put = await fetch(created.upload_url, {
-      method: "PUT",
-      headers: { "Content-Type": contentType },
-      body: body as NonNullable<RequestInit["body"]>,
-      signal: options.signal ?? null,
-    });
+    const timeoutMs = this.client.timeoutMs + Math.ceil((size / (1024 * 1024)) * MS_PER_MB);
+    const timeout = linkSignal(timeoutMs, options.signal);
+    let put: Response;
+    try {
+      put = await fetch(created.upload_url, {
+        method: "PUT",
+        headers: { "Content-Type": contentType },
+        body: body as NonNullable<RequestInit["body"]>,
+        signal: timeout.signal,
+      });
+      await put.arrayBuffer(); // drain the reply inside the timeout
+    } catch (cause) {
+      if (options.signal?.aborted) throw options.signal.reason;
+      throw new ConnectionError(
+        timeout.timedOut ? `Upload timed out after ${Math.round(timeoutMs / 1000)} s` : `Upload failed: ${String(cause)}`,
+        { cause },
+      );
+    } finally {
+      timeout.done();
+    }
     if (!put.ok) throw new ImagineError(`Uploading the file failed: HTTP ${put.status}`, { status: put.status });
 
     const url = ASSET_URL + created.id;

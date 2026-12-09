@@ -40,3 +40,13 @@ export const fail = (status: number, code: number, message: string, headers?: Re
 
 export const client = (options: ConstructorParameters<typeof Imagine>[0] = {}) =>
   new Imagine({ apiKey: "test-key", maxRetries: 0, ...options });
+
+/** A 200 response whose body never arrives; it errors when `signal` aborts, as a real fetch body does. */
+export function stalledResponse(signal: AbortSignal | null | undefined): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      signal?.addEventListener("abort", () => controller.error(signal.reason ?? new Error("aborted")), { once: true });
+    },
+  });
+  return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+}

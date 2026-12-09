@@ -6,7 +6,7 @@ import {
   InternalServerError,
   RateLimitError,
 } from "./errors.js";
-import { sleep } from "./poll.js";
+import { linkSignal, sleep } from "./poll.js";
 import { Apps } from "./resources/apps.js";
 import { Files } from "./resources/files.js";
 import { Generations } from "./resources/generations.js";
@@ -117,6 +117,15 @@ export class Imagine {
         parsed = text ? JSON.parse(text) : undefined;
       } catch (cause) {
         timeout.done();
+        if (init.signal?.aborted) throw init.signal.reason;
+        // The timeout can fire while the body is still arriving: that is a timeout, not bad JSON.
+        if (timeout.timedOut) {
+          if (idempotent && canRetry) {
+            await sleep(backoff(attempt), init.signal);
+            continue;
+          }
+          throw new ConnectionError(`Request timed out after ${this.timeoutMs} ms`, { cause });
+        }
         if (!response.ok) parsed = undefined;
         else throw new ImagineError(`Invalid JSON in the response to ${method} ${path}`, { status: response.status, cause });
       }
@@ -167,24 +176,6 @@ function parseRetryAfter(value: string | null): number | undefined {
 /** 0.5 s, 1 s, 2 s ... up to 8 s, with ±25% jitter. */
 function backoff(attempt: number): number {
   return Math.min(8000, 500 * 2 ** attempt) * (0.75 + Math.random() * 0.5);
-}
-
-/** An AbortSignal that fires on the caller's signal or after `ms`. (AbortSignal.any needs Node 20.) */
-function linkSignal(ms: number, signal: AbortSignal | undefined) {
-  const controller = new AbortController();
-  const state = { signal: controller.signal, timedOut: false, done: () => {} };
-  const timer = setTimeout(() => {
-    state.timedOut = true;
-    controller.abort();
-  }, ms);
-  const onAbort = () => controller.abort(signal?.reason);
-  if (signal?.aborted) controller.abort(signal.reason);
-  else signal?.addEventListener("abort", onAbort, { once: true });
-  state.done = () => {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", onAbort);
-  };
-  return state;
 }
 
 /** An environment variable, or undefined when it is unset or empty, or there is no `process` (browsers, some edge runtimes). */
