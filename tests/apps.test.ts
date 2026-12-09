@@ -18,7 +18,37 @@ const app = {
     { id: "in_3", handle: "text", node_id: "n_5", node_type: "Prompt" },
   ],
 };
-const outputs = [{ content: { image: { content: "https://cdn.imagine.art/ad.png" } } }];
+// Shapes recorded from a live run on dev.
+const pendingRun = {
+  task_id: "t1",
+  status: "pending",
+  outputs: [{ id: "o1", type: "image", status: "pending", content: null }],
+  metadata: null,
+  created_at: "2026-12-09T12:40:28.377Z",
+  updated_at: "2026-12-09T12:40:28.377Z",
+};
+const completedRun = {
+  ...pendingRun,
+  status: "completed",
+  outputs: [
+    {
+      id: "o1",
+      type: "image",
+      status: "completed",
+      content: {
+        image: {
+          id: "a1",
+          content: "https://asset.imagine.art/processed/a1",
+          urls: { generation: ["https://asset.imagine.art/processed/a1"], thumbnail: ["https://asset.imagine.art/video/thumbnails/a1"] },
+          format: "url",
+          status: "finished",
+          node_id: "n_3",
+          metadata: { type: "image", width: 512, height: 512 },
+        },
+      },
+    },
+  ],
+};
 
 describe("apps", () => {
   it("lists public Apps, or yours with scope mine", async () => {
@@ -34,14 +64,17 @@ describe("apps", () => {
     expect(calls[0]!.url.pathname).toBe("/v1/flow/app/app_1");
   });
 
-  it("builds the input list from a handle or id map", async () => {
-    const { calls } = mockFetch(ok(app), ok({ task_id: "t1", status: "pending" }));
-    const run = await client().apps.run(
+  it("builds the input list from a handle or id map, and returns one run per execution", async () => {
+    const { calls } = mockFetch(ok(app), { status: 202, ...ok([pendingRun, { ...pendingRun, task_id: "t2" }]) });
+    const runs = await client().apps.run(
       "app_1",
       { imageUrl: "https://example.com/bottle.png", in_3: "bold" },
       { wait: false, executionCount: 2 },
     );
-    expect(run).toEqual({ task_id: "t1", status: "pending", urls: [] });
+    expect(runs.map((r) => [r.task_id, r.status, r.urls])).toEqual([
+      ["t1", "pending", []],
+      ["t2", "pending", []],
+    ]);
     expect(calls[1]!.url.pathname).toBe("/v1/flow/app/run");
     expect(calls[1]!.body).toEqual({
       app_id: "app_1",
@@ -63,33 +96,32 @@ describe("apps", () => {
 
   it("sends a ready-made input array without fetching the App", async () => {
     const inputs = [{ ...app.inputs[0]!, value: "https://x" }];
-    const { calls } = mockFetch(ok({ task_id: "t1" }));
+    const { calls } = mockFetch(ok([pendingRun]));
     await client().apps.run("app_1", inputs, { wait: false });
     expect(calls).toHaveLength(1);
     expect((calls[0]!.body as { inputs: unknown }).inputs).toEqual(inputs);
   });
 
-  it("waits for the run and collects its output URLs", async () => {
+  it("waits for every run and collects its output URLs", async () => {
     vi.useFakeTimers();
-    const { calls } = mockFetch(
-      ok({ task_id: "t1" }),
-      ok({ status: "processing" }),
-      ok({ status: "completed", outputs }),
-    );
+    const { calls } = mockFetch(ok([pendingRun]), ok({ ...pendingRun, status: "processing" }), ok(completedRun));
     const promise = client().apps.run("app_1", [{ ...app.inputs[0]!, value: "https://x" }]);
     await vi.runAllTimersAsync();
-    await expect(promise).resolves.toMatchObject({ task_id: "t1", status: "completed", urls: ["https://cdn.imagine.art/ad.png"] });
+    const [run] = await promise;
+    expect(run).toMatchObject({ task_id: "t1", status: "completed", urls: ["https://asset.imagine.art/processed/a1"] });
     expect(calls[1]!.url.pathname).toBe("/v1/flow/app/t1/status");
   });
 
-  it("throws GenerationFailedError when the run fails", async () => {
-    mockFetch(ok({ task_id: "t1" }), ok({ status: "FAILED" }));
-    await expect(client().apps.run("app_1", [])).rejects.toBeInstanceOf(GenerationFailedError);
+  it("gets a run's status", async () => {
+    mockFetch(ok(completedRun));
+    await expect(client().apps.status("t1")).resolves.toMatchObject({ status: "completed", urls: ["https://asset.imagine.art/processed/a1"] });
   });
 
-  it("throws when the run response has no task id", async () => {
-    mockFetch(ok({ status: "pending" }));
-    await expect(client().apps.run("app_1", [])).rejects.toThrow(/no task id/);
+  it("throws GenerationFailedError when a run fails", async () => {
+    mockFetch(ok([pendingRun]), ok({ ...pendingRun, status: "failed" }));
+    const error = await client().apps.run("app_1", []).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(GenerationFailedError);
+    expect((error as GenerationFailedError).result).toMatchObject({ task_id: "t1", status: "failed" });
   });
 
   it("lists an App's past runs", async () => {
@@ -99,10 +131,9 @@ describe("apps", () => {
     expect(calls[0]!.url.search).toBe("?limit=5");
   });
 
-  it("only collects http URLs from outputs", () => {
-    expect(outputUrls([{ content: { text: { content: "hello" }, video: { content: "https://v.mp4" } } }, null, {}])).toEqual([
-      "https://v.mp4",
-    ]);
+  it("collects only finished outputs' URLs", () => {
+    expect(outputUrls(completedRun.outputs as never)).toEqual(["https://asset.imagine.art/processed/a1"]);
+    expect(outputUrls(pendingRun.outputs as never)).toEqual([]);
     expect(outputUrls(undefined)).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ const app = await imagine.apps.get(appId);
 console.log(`${app.name} takes:`, app.inputs.map((input) => `${input.handle} (${input.node_type})`).join(", "));
 
 const file = await imagine.files.upload(photo);
-const run = await imagine.apps.run(appId, { imageUrl: file.url });
+// One run per execution; the default is a single execution.
+const [run] = await imagine.apps.run(appId, { imageUrl: file.url });
 
-console.log(run.urls);
+console.log(run?.urls);

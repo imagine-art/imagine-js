@@ -120,15 +120,24 @@ export interface AppInput {
   handle: string;
   node_id: string;
   node_type: string;
+  name?: string;
+  description?: string;
   [key: string]: unknown;
 }
 
 export interface App {
   id: string;
   name: string;
+  slug?: string;
+  description?: string;
+  visibility?: string;
+  /** Creator fee tier: none (0), low (10), medium (20) or high (30) credits on top of `base_cost`. */
+  monetization?: "none" | "low" | "medium" | "high" | string;
   base_cost?: number;
-  monetization?: string;
+  /** The inputs a run takes. `apps.list()` returns this empty; `apps.get()` fills it in. */
   inputs: AppInput[];
+  created_at?: string;
+  updated_at?: string;
   [key: string]: unknown;
 }
 
@@ -142,19 +151,44 @@ export interface ListAppsParams extends ListParams {
 }
 
 export interface RunAppOptions extends WaitOptions {
-  /** How many times to run the App. Defaults to 1. */
+  /** How many times to run the App; each execution is one run in the result. Defaults to 1. */
   executionCount?: number | undefined;
 }
 
-/** An App run. The API's run and status shapes are not fully documented yet, so extra fields pass through. */
-export interface AppRun {
-  /** The task id to poll. */
-  task_id: string;
+export type AppRunStatus = "pending" | "processing" | "completed" | "failed";
+
+/** One finished output of an App run, under `output.content[output.type]`. */
+export interface AppOutputContent {
+  id: string;
+  /** The output's URL. */
+  content: string;
+  /** The same output at other sizes: `generation` (full size), `variation` (resized) and `thumbnail`. */
+  urls?: { generation?: string[]; variation?: string[]; thumbnail?: string[] };
+  format?: string;
   status?: string;
-  outputs?: unknown[];
-  /** Every output URL found under `outputs[].content.<type>.content`. */
-  urls: string[];
+  node_id?: string;
+  metadata?: Record<string, unknown>;
   [key: string]: unknown;
+}
+
+export interface AppOutput {
+  id: string;
+  /** "image", "video", ... and the key of the finished output in `content`. */
+  type: string;
+  status: AppRunStatus;
+  /** Null until the output is ready, then `{ [type]: AppOutputContent }`. */
+  content: Record<string, AppOutputContent> | null;
+}
+
+export interface AppRun {
+  task_id: string;
+  status: AppRunStatus;
+  outputs: AppOutput[];
+  metadata: unknown;
+  created_at: string;
+  updated_at: string;
+  /** Every finished output's URL, in order. Added by the SDK. */
+  urls: string[];
 }
 
 // Models and prices

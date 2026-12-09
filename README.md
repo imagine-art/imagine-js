@@ -154,21 +154,26 @@ Apps are multi-step workflows built by creators on ImagineArt. Pass each input b
 const { data: apps } = await imagine.apps.list();               // public Apps
 const { data: mine } = await imagine.apps.list({ scope: "mine" });
 
-const app = await imagine.apps.get("app_8c1f...");
-app.inputs; // [{ id: "in_1", handle: "imageUrl", node_type: "ImageUpload", ... }]
+const app = await imagine.apps.get("6bca8de7-db05-43a5-891f-2e2f674c49f3");
+app.inputs;    // [{ id: "5892...", handle: "prompt", node_type: "image", ... }]
+app.base_cost; // 5 credits, plus the creator fee for its monetization tier
 
-const run = await imagine.apps.run(app.id, { imageUrl: "https://example.com/bottle.png" });
-run.urls; // every output URL
+const [run] = await imagine.apps.run(app.id, { prompt: "A small red paper boat on a calm blue lake" });
+run.status;  // "completed"
+run.urls;    // ["https://asset.imagine.art/processed/..."]
+run.outputs; // [{ type: "image", status: "completed", content: { image: { content, urls: { generation, variation, thumbnail }, metadata } } }]
 ```
+
+`apps.list()` returns each App without its inputs; call `apps.get(id)` to see them. `run` fetches the App itself, so you don't need to.
 
 If two inputs share a handle, key them by input `id` instead: `{ in_2: "bold", in_3: "minimal" }`. An unknown or ambiguous key throws before anything runs. You can also pass the full input array yourself.
 
-`run` takes the same `wait`, `pollIntervalMs` (default 5000), `timeoutMs` and `signal` options as `generate`, plus `executionCount` (default 1).
+`run` returns one run per execution: pass `executionCount` (default 1) to run the App several times in one request. It takes the same `wait`, `pollIntervalMs` (default 5000), `timeoutMs` and `signal` options as `generate`. A run's `status` is `"pending"`, `"processing"`, `"completed"` or `"failed"`; a failed run throws `GenerationFailedError`.
 
 ```ts
-const started = await imagine.apps.run(app.id, { imageUrl }, { wait: false });
-const finished = await imagine.apps.wait(started.task_id);
-const status = await imagine.apps.status(started.task_id);
+const [started] = await imagine.apps.run(app.id, { prompt }, { wait: false });
+const status = await imagine.apps.status(started.task_id);   // check once
+const finished = await imagine.apps.wait(started.task_id);   // poll until it ends
 const history = await imagine.apps.results(app.id, { limit: 10 });
 ```
 
