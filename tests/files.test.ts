@@ -1,0 +1,113 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ImagineError } from "../src/index.js";
+import { client, fail, mockFetch, ok } from "./helpers.js";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const created = ok({ id: "f1", type: "image", upload_url: "https://storage.test/unprocessed/f1?sig=1" });
+const finished = ok({ id: "f1", type: "image", status: "finished", metadata: { width: 10 } });
+const assetURL = "https://asset.imagine.art/processed/f1";
+
+describe("files.upload", () => {
+  it("creates the upload, PUTs the bytes without the API key, and waits for processing", async () => {
+    vi.useFakeTimers();
+    const bytes = new Uint8Array([1, 2, 3]);
+    const { calls } = mockFetch(created, { status: 200 }, ok({ id: "f1", status: "pending" }), finished);
+    const promise = client().files.upload(bytes, { contentType: "image/png" });
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toMatchObject({ id: "f1", url: assetURL, status: "finished", metadata: { width: 10 } });
+
+    expect(calls[0]).toMatchObject({ method: "POST", body: { content_type: "image/png", content_length: 3 } });
+    expect(calls[0]!.url.pathname).toBe("/v1/assets/files/uploads");
+    expect(calls[1]!.method).toBe("PUT");
+    expect(calls[1]!.url.href).toBe("https://storage.test/unprocessed/f1?sig=1");
+    expect(calls[1]!.headers).toEqual({ "content-type": "image/png" });
+    expect(calls[1]!.body).toBe(bytes);
+    expect(calls[2]!.url.pathname).toBe("/v1/assets/files/f1/status");
+  });
+
+  it("returns at once with wait: false", async () => {
+    mockFetch(created, { status: 200 });
+    await expect(client().files.upload(new Uint8Array([1]), { contentType: "image/png", wait: false })).resolves.toEqual({
+      id: "f1",
+      url: assetURL,
+      status: "pending",
+      type: "image",
+    });
+  });
+
+  it("reads a file path and guesses its type from the extension", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "imagine-"));
+    const path = join(dir, "photo.JPG");
+    await writeFile(path, Buffer.from([9, 9]));
+    try {
+      const { calls } = mockFetch(created, { status: 200 });
+      await client().files.upload(path, { wait: false });
+      expect(calls[0]!.body).toEqual({ content_type: "image/jpeg", content_length: 2 });
+      expect(Buffer.from(calls[1]!.body as Uint8Array)).toEqual(Buffer.from([9, 9]));
+    } finally {
+      await rm(dir, { recursive: true });
+    }
+  });
+
+  it("uses a Blob's own type", async () => {
+    const { calls } = mockFetch(created, { status: 200 });
+    await client().files.upload(new Blob(["abcd"], { type: "audio/wav" }), { wait: false });
+    expect(calls[0]!.body).toEqual({ content_type: "audio/wav", content_length: 4 });
+  });
+
+  it("needs a content type it can't guess, and a non-empty file", async () => {
+    const { fn } = mockFetch();
+    await expect(client().files.upload(new Uint8Array([1]))).rejects.toThrow(/contentType/);
+    await expect(client().files.upload(new Uint8Array([]), { contentType: "image/png" })).rejects.toThrow(/1 byte to 100 MB/);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("keeps polling through a brief 500 from the status endpoint", async () => {
+    vi.useFakeTimers();
+    mockFetch(created, { status: 200 }, fail(500, 1, "processing"), finished);
+    const promise = client().files.upload(new Uint8Array([1]), { contentType: "image/png" });
+    await vi.runAllTimersAsync();
+    await expect(promise).resolves.toMatchObject({ status: "finished" });
+  });
+
+  it("throws when processing ends in error, or the PUT fails", async () => {
+    vi.useFakeTimers();
+    mockFetch(created, { status: 200 }, ok({ id: "f1", status: "error" }));
+    const promise = client().files.upload(new Uint8Array([1]), { contentType: "image/png" }).catch((e: unknown) => e);
+    await vi.runAllTimersAsync();
+    expect(await promise).toMatchObject({ message: "File f1 could not be processed" });
+
+    mockFetch(created, { status: 403 });
+    const put = await client().files.upload(new Uint8Array([1]), { contentType: "image/png" }).catch((e: unknown) => e);
+    expect(put).toBeInstanceOf(ImagineError);
+    expect(put).toMatchObject({ status: 403 });
+  });
+});
+
+describe("files", () => {
+  it("lists uploads", async () => {
+    const pagination = { limit: 20, has_more: false, next_cursor: null };
+    const { calls } = mockFetch(ok([{ id: "f1", type: "image", created_at: "2026-11-23T05:16:53Z" }], { pagination }));
+    await expect(client().files.list({ limit: 20 })).resolves.toMatchObject({ pagination, data: [{ id: "f1" }] });
+    expect(calls[0]!.url.search).toBe("?limit=20");
+  });
+
+  it("gets a status with the asset URL", async () => {
+    mockFetch(finished);
+    await expect(client().files.status("f1")).resolves.toMatchObject({ id: "f1", url: assetURL });
+  });
+
+  it("deletes an upload", async () => {
+    const { calls } = mockFetch(ok({ id: "f1", deleted: true }));
+    await expect(client().files.delete("f1")).resolves.toEqual({ id: "f1", deleted: true });
+    expect(calls[0]).toMatchObject({ method: "DELETE" });
+    expect(calls[0]!.url.pathname).toBe("/v1/assets/files/f1");
+  });
+});

@@ -3,7 +3,9 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022"],
+    "lib": [
+      "ES2022"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -12,7 +14,22 @@
     "verbatimModuleSyntax": true,
     "declaration": true,
     "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@imagine-art/sdk": [
+        "./src/index.ts"
+      ]
+    }
   },
-  "include": ["src", "tsup.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "examples",
+    "tsup.config.ts",
+    "vitest.config.ts",
+    "vitest.live.config.ts"
+  ]
 }

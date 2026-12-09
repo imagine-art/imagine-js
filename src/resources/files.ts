@@ -1,0 +1,93 @@
+import type { Imagine } from "../client.js";
+import { ImagineError, InternalServerError } from "../errors.js";
+import { poll, Retry } from "../poll.js";
+import type { FileSummary, ListParams, Page, RequestOptions, UploadedFile, UploadOptions } from "../types.js";
+
+const MAX_BYTES = 100 * 1024 * 1024;
+const ASSET_URL = "https://asset.imagine.art/processed/";
+
+const TYPES: Record<string, string> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+  avif: "image/avif", heic: "image/heic", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm",
+  m4v: "video/x-m4v", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", aac: "audio/aac",
+  ogg: "audio/ogg", flac: "audio/flac",
+};
+
+export class Files {
+  constructor(private readonly client: Imagine) {}
+
+  /**
+   * Uploads an image, video or audio file (up to 100 MB) and returns its public URL for any URL input.
+   * Accepts bytes (Buffer or Uint8Array), a Blob or File, or a file path (Node.js only).
+   * By default waits until the file is processed, which usually takes 10 to 30 seconds.
+   */
+  async upload(file: Uint8Array | Blob | string, options: UploadOptions = {}): Promise<UploadedFile> {
+    let body: Uint8Array | Blob;
+    let contentType = options.contentType;
+    if (typeof file === "string") {
+      const { readFile } = await import("node:fs/promises");
+      body = await readFile(file);
+      contentType ??= TYPES[file.split(".").pop()?.toLowerCase() ?? ""];
+    } else {
+      body = file;
+      if (typeof Blob !== "undefined" && file instanceof Blob && file.type) contentType ??= file.type;
+    }
+    if (!contentType) throw new ImagineError("Pass `contentType`, such as image/png: it could not be guessed from the file.");
+    const size = body instanceof Uint8Array ? body.byteLength : body.size;
+    if (size < 1 || size > MAX_BYTES) throw new ImagineError(`Files must be 1 byte to 100 MB; this one is ${size} bytes.`);
+
+    const created = await this.client.request<{ id: string; type?: string; upload_url: string }>(
+      "POST",
+      "/assets/files/uploads",
+      { body: { content_type: contentType, content_length: size }, signal: options.signal },
+    );
+    // A signed storage URL: it must not get the API key.
+    const put = await fetch(created.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: body as NonNullable<RequestInit["body"]>,
+      signal: options.signal ?? null,
+    });
+    if (!put.ok) throw new ImagineError(`Uploading the file failed: HTTP ${put.status}`, { status: put.status });
+
+    const url = ASSET_URL + created.id;
+    if (options.wait === false) {
+      return { id: created.id, url, status: "pending", ...(created.type ? { type: created.type } : {}) };
+    }
+    const done = await poll(
+      async () => {
+        try {
+          return await this.status(created.id, options);
+        } catch (error) {
+          // The status endpoint can answer 500 for a moment while the file is processed.
+          if (error instanceof InternalServerError) throw Retry;
+          throw error;
+        }
+      },
+      (f) => f.status !== "pending",
+      { intervalMs: 2000, timeoutMs: options.timeoutMs ?? 120_000, what: `File ${created.id}`, signal: options.signal },
+    );
+    if (done.status === "error") throw new ImagineError(`File ${created.id} could not be processed`, { body: done });
+    return done;
+  }
+
+  /** The processing status of an upload. */
+  async status(id: string, options: RequestOptions = {}): Promise<UploadedFile> {
+    const file = await this.client.request<Omit<UploadedFile, "url"> & Pick<UploadedFile, "id" | "status">>(
+      "GET",
+      `/assets/files/${encodeURIComponent(id)}/status`,
+      options,
+    );
+    return { ...file, url: ASSET_URL + file.id };
+  }
+
+  /** Your uploads, newest first. `limit` is 1 to 100 (default 20). */
+  list(params: ListParams = {}, options: RequestOptions = {}): Promise<Page<FileSummary>> {
+    return this.client.requestPage<FileSummary>("/assets/files", { ...params }, options);
+  }
+
+  /** Deletes an upload; its URL stops working. */
+  delete(id: string, options: RequestOptions = {}): Promise<{ id: string; deleted: boolean }> {
+    return this.client.request("DELETE", `/assets/files/${encodeURIComponent(id)}`, options);
+  }
+}

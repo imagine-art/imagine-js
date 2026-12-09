@@ -23,10 +23,12 @@ You need Node.js 22.18 or newer to build. The published package supports Node.js
 npm install
 npm run typecheck
 npm run build
+npm test           # unit tests, mocked fetch
+npm run test:live  # one real generation (5 credits); needs IMAGINE_API_KEY
 ```
 
 - Keep the public API typed: no `any` in exported types.
 - Never commit a real `.env`. Copy `.env.example` instead.
-- CI runs the typecheck and build on every pull request.
+- CI runs the typecheck, build and unit tests on every pull request.
 
 By contributing, you agree your changes are licensed under the [Apache License 2.0](./LICENSE).
