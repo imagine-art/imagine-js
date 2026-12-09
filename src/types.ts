@@ -57,6 +57,8 @@ export interface MediaOutput {
 export interface Generation {
   id: string;
   status: GenerationStatus;
+  /** The status as a number: 0 pending, 1 processing, 2 completed. */
+  status_code?: number;
   /** The inputs the generation was made with. */
   input?: Record<string, unknown>;
   /** Image outputs. Signed URLs, valid for 166 hours: download what you want to keep. */

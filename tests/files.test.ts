@@ -10,18 +10,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const created = ok({ id: "f1", type: "image", upload_url: "https://storage.test/unprocessed/f1?sig=1" });
-const finished = ok({ id: "f1", type: "image", status: "finished", metadata: { width: 10 } });
+// Shapes recorded from a live upload on dev.
+const created = {
+  status: 201,
+  ...ok({ id: "f1", type: "image", upload_url: "https://storage.test/unprocessed/f1?sig=1", content_type: "image/png", content_length: 3 }),
+};
+const pending = ok({ id: "f1", type: "image", status: "pending" });
+const metadata = { type: "image", mime_type: "image/png", format_type: ".png", file_size: 3, width: 512, height: 512, has_audio: false };
+const finished = ok({ id: "f1", type: "image", status: "finished", metadata });
 const assetURL = "https://asset.imagine.art/processed/f1";
 
 describe("files.upload", () => {
   it("creates the upload, PUTs the bytes without the API key, and waits for processing", async () => {
     vi.useFakeTimers();
     const bytes = new Uint8Array([1, 2, 3]);
-    const { calls } = mockFetch(created, { status: 200 }, ok({ id: "f1", status: "pending" }), finished);
+    const { calls } = mockFetch(created, { status: 200 }, pending, finished);
     const promise = client().files.upload(bytes, { contentType: "image/png" });
     await vi.runAllTimersAsync();
-    await expect(promise).resolves.toMatchObject({ id: "f1", url: assetURL, status: "finished", metadata: { width: 10 } });
+    await expect(promise).resolves.toEqual({ id: "f1", type: "image", url: assetURL, status: "finished", metadata });
 
     expect(calls[0]).toMatchObject({ method: "POST", body: { content_type: "image/png", content_length: 3 } });
     expect(calls[0]!.url.pathname).toBe("/v1/assets/files/uploads");

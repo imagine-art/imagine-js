@@ -44,18 +44,23 @@ describe("image.generate and video.generate", () => {
   });
 
   it("uses /video/generate and polls every 5 s", async () => {
+    // Shapes recorded from a live minimax-h3-turbo run on dev.
+    const input = { image_url: "https://asset.imagine.art/processed/b8a9", prompt: "Gentle ripples", resolution: "480P", duration: 3 };
+    const video = { url: "https://video-to-video.r2.cloudflarestorage.com/processed/bfa2?X-Amz-Signature=abc" };
+    const base = { id: "v1", input, images: [], videos: [] };
     vi.useFakeTimers();
     const { calls } = mockFetch(
-      { status: 202, ...ok({ id: "v1", status: "pending" }) },
-      ok({ id: "v1", status: "processing" }),
-      ok({ id: "v1", status: "completed", videos: [image] }),
+      { status: 202, ...ok({ id: "v1", model: "minimax-h3-turbo", status: "pending", videos: [] }) },
+      ok({ ...base, status: "processing", status_code: 1 }),
+      ok({ ...base, status: "completed", status_code: 2, videos: [video] }),
     );
-    const promise = client().video.generate({ model: "imagineart-video-upscale", input: { video_url: "https://x" } });
+    const promise = client().video.generate({ model: "minimax-h3-turbo", input });
     await vi.advanceTimersByTimeAsync(4999);
     expect(calls).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
-    await expect(promise).resolves.toMatchObject({ status: "completed", videos: [image] });
+    await expect(promise).resolves.toEqual({ ...base, status: "completed", status_code: 2, videos: [video] });
     expect(calls[0]!.url.pathname).toBe("/v1/video/generate");
+    expect(calls[0]!.body).toEqual({ model: "minimax-h3-turbo", input });
   });
 
   it("throws GenerationFailedError when the generation fails", async () => {
