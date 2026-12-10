@@ -41,6 +41,11 @@ describe("Imagine client", () => {
     expect(client({ baseURL: "https://example.test/v1" }).baseURL).toBe("https://example.test/v1");
   });
 
+  it("strips every trailing slash from the base URL and leaves other URLs as they are", () => {
+    expect(client({ baseURL: "https://api.imagine.art///" }).baseURL).toBe("https://api.imagine.art");
+    expect(client({ baseURL: "https://api.imagine.art" }).baseURL).toBe("https://api.imagine.art");
+  });
+
   it("sends auth, app name and user agent headers to the base URL", async () => {
     const { calls } = mockFetch(ok({ credits: 1 }));
     await client({ appName: "my-app", baseURL: "https://example.test/v1/" }).models.cost();

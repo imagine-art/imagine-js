@@ -47,7 +47,7 @@ export class Imagine {
     }
     this.#apiKey = apiKey;
     this.#appName = options.appName;
-    this.baseURL = (options.baseURL ?? env("IMAGINE_BASE_URL") ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.baseURL = stripTrailingSlashes(options.baseURL ?? env("IMAGINE_BASE_URL") ?? DEFAULT_BASE_URL);
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxRetries = options.maxRetries ?? 2;
 
@@ -181,4 +181,11 @@ function backoff(attempt: number): number {
 /** An environment variable, or undefined when it is unset or empty, or there is no `process` (browsers, some edge runtimes). */
 function env(name: string): string | undefined {
   return (typeof process === "undefined" ? undefined : process.env[name]) || undefined;
+}
+
+/** The URL without trailing slashes. A loop, not a regex, so a long run of slashes stays linear time. */
+function stripTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") end--;
+  return url.slice(0, end);
 }
