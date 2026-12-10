@@ -1,7 +1,6 @@
 {
   "name": "@imagine-art/sdk",
   "version": "0.1.0",
-  "private": true,
   "description": "Official ImagineArt JavaScript/TypeScript SDK for image, video and workflow generation",
   "type": "module",
   "main": "./dist/index.cjs",
