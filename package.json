@@ -1,6 +1,6 @@
 {
   "name": "@imagine-art/sdk",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Official ImagineArt JavaScript/TypeScript SDK for image, video and workflow generation",
   "type": "module",
@@ -39,6 +39,30 @@
   "homepage": "https://github.com/imagine-art/imagine-js#readme",
   "bugs": "https://github.com/imagine-art/imagine-js/issues",
   "license": "Apache-2.0",
+  "keywords": [
+    "imagineart",
+    "sdk",
+    "typescript",
+    "javascript",
+    "nodejs",
+    "api-client",
+    "ai-sdk",
+    "generative-ai",
+    "ai-image-generation",
+    "ai-video-generation",
+    "text-to-image",
+    "text-to-video",
+    "image-generation",
+    "video-generation",
+    "image-api",
+    "video-api",
+    "nano-banana",
+    "seedance",
+    "kling"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "devDependencies": {
     "@types/node": "^22.20.7",
     "tsup": "^9.0.0",
