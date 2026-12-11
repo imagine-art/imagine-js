@@ -2,12 +2,17 @@
 
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](./LICENSE)
 
-The official JavaScript and TypeScript SDK for the [ImagineArt API](https://platform.imagine.art/?ref=github-imagine-js): generate images and videos, upload files, and run workflow Apps from your server, with typed results, polling and retries built in.
+**Generate images in your app:** `npm i @imagine-art/sdk`, set `IMAGINE_API_KEY` on your server, then `await imagine.image.generate({ model: "z-image-turbo", input: { prompt } })` returns the image URL.
 
-> **Status:** v1 is ready for review but not published to npm yet.
+![Three product shots of the same mug, made with ImagineArt from one photo](./assets/product-shots.webp)
+
+## What is this?
+
+The official JavaScript and TypeScript SDK for the [ImagineArt API](https://platform.imagine.art/?ref=github-imagine-js): generate images and videos, upload files, and run workflow Apps from your server, with typed results, polling and retries built in. It has no runtime dependencies and runs anywhere with `fetch`.
 
 ## Contents
 
+- [What is this?](#what-is-this)
 - [Install](#install)
 - [Quickstart](#quickstart)
 - [Client options](#client-options)
@@ -243,11 +248,14 @@ Full API reference: [platform.imagine.art/docs](https://platform.imagine.art/doc
 
 ## Related projects
 
-- [ImagineArt CLI](https://github.com/imagine-art/cli): generate images, video and music from your terminal, and connect the ImagineArt MCP server to Claude Code, Cursor, Codex and other AI apps.
+- [ImagineArt CLI](https://github.com/imagine-art/cli): generate images, video and music from your terminal, and connect the ImagineArt MCP server to Claude Code, Cursor, Codex and other AI apps with `npx imagineart`.
+- [ImagineArt Skills](https://github.com/imagine-art/skills): skills that teach Claude, Codex and Cursor to plan and make images, video, ads and sound with ImagineArt.
 
 ## Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md). `npm test` runs the unit tests; `npm run test:live` makes one real generation (5 credits) when `IMAGINE_API_KEY` is set.
+
+If this is useful, a star helps us a lot ⭐
 
 ## License
 
