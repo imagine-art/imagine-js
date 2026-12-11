@@ -2,7 +2,7 @@
 
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](./LICENSE)
 
-**Generate images in your app:** `npm i @imagine-art/sdk`, set `IMAGINE_API_KEY` on your server, then `await imagine.image.generate({ model: "z-image-turbo", input: { prompt } })` returns the image URL.
+**Generate images in your app:** `npm i @imagineartofficial/sdk`, set `IMAGINE_API_KEY` on your server, then `await imagine.image.generate({ model: "z-image-turbo", input: { prompt } })` returns the image URL.
 
 ![Three product shots of the same mug, made with ImagineArt from one photo](./assets/product-shots.webp)
 
@@ -30,7 +30,7 @@ The official JavaScript and TypeScript SDK for the [ImagineArt API](https://plat
 ## Install
 
 ```bash
-npm i @imagine-art/sdk
+npm i @imagineartofficial/sdk
 ```
 
 Needs Node.js 18 or newer, or any server runtime with `fetch` (Deno, Bun, Cloudflare Workers, Vercel). No runtime dependencies.
@@ -44,7 +44,7 @@ export IMAGINE_API_KEY="your-api-key"
 ```
 
 ```ts
-import { Imagine } from "@imagine-art/sdk";
+import { Imagine } from "@imagineartofficial/sdk";
 
 const imagine = new Imagine();
 
@@ -210,7 +210,7 @@ Every error is an `ImagineError` with `status` (HTTP), `code` (ImagineArt's erro
 | `ImagineError` | Anything else, such as 400 (invalid input), 404, 410 (model disabled), 422 or 451 (prompt rejected) |
 
 ```ts
-import { GenerationFailedError, ImagineError, InsufficientCreditsError } from "@imagine-art/sdk";
+import { GenerationFailedError, ImagineError, InsufficientCreditsError } from "@imagineartofficial/sdk";
 
 try {
   await imagine.image.generate({ model: "z-image-turbo", input: { prompt } });

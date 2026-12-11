@@ -1,6 +1,6 @@
 // Generate an image and print its URL.
 // Run: IMAGINE_API_KEY=... npx tsx examples/basic-generate.ts
-import { Imagine } from "@imagine-art/sdk";
+import { Imagine } from "@imagineartofficial/sdk";
 
 const imagine = new Imagine({ appName: "basic-generate-example" });
 
