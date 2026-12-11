@@ -1,19 +1,29 @@
+<div align="center">
+
 # ImagineArt JavaScript SDK
 
-[![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](./LICENSE)
+<img src="./assets/product-shots.webp" width="100%" alt="Three product shots of the same mug, made with ImagineArt from one photo">
 
-**Generate images in your app:** `npm i @imagineartofficial/sdk`, set `IMAGINE_API_KEY` on your server, then `await imagine.image.generate({ model: "z-image-turbo", input: { prompt } })` returns the image URL.
+</div>
 
-![Three product shots of the same mug, made with ImagineArt from one photo](./assets/product-shots.webp)
+<p align="center"><b>Generate images in your app:</b> install the SDK, set <code>IMAGINE_API_KEY</code> on your server, and <code>imagine.image.generate()</code> returns the image URL.</p>
+
+```bash
+npm i @imagineartofficial/sdk
+```
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@imagineartofficial/sdk"><img src="https://img.shields.io/npm/v/@imagineartofficial/sdk?style=flat-square" alt="npm version"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License: Apache-2.0"></a>
+</p>
 
 ## What is this?
 
-The official JavaScript and TypeScript SDK for the [ImagineArt API](https://platform.imagine.art/?ref=github-imagine-js): generate images and videos, upload files, and run workflow Apps from your server, with typed results, polling and retries built in. It has no runtime dependencies and runs anywhere with `fetch`.
+The official JavaScript and TypeScript SDK for the [ImagineArt API](https://platform.imagine.art/?ref=github-imagine-js): generate images and videos, upload files, and run workflow Apps from your server, with typed results, polling and retries built in. It has no runtime dependencies and needs Node.js 18 or newer, or any server runtime with `fetch` (Deno, Bun, Cloudflare Workers, Vercel).
 
 ## Contents
 
 - [What is this?](#what-is-this)
-- [Install](#install)
 - [Quickstart](#quickstart)
 - [Client options](#client-options)
 - [Images and videos](#images-and-videos)
@@ -26,14 +36,6 @@ The official JavaScript and TypeScript SDK for the [ImagineArt API](https://plat
 - [Examples](#examples)
 - [Not in v1 yet](#not-in-v1-yet)
 - [Related projects](#related-projects)
-
-## Install
-
-```bash
-npm i @imagineartofficial/sdk
-```
-
-Needs Node.js 18 or newer, or any server runtime with `fetch` (Deno, Bun, Cloudflare Workers, Vercel). No runtime dependencies.
 
 ## Quickstart
 
@@ -248,14 +250,15 @@ Full API reference: [platform.imagine.art/docs](https://platform.imagine.art/doc
 
 ## Related projects
 
-- [ImagineArt CLI](https://github.com/imagine-art/cli): generate images, video and music from your terminal, and connect the ImagineArt MCP server to Claude Code, Cursor, Codex and other AI apps with `npx imagineart`.
-- [ImagineArt Skills](https://github.com/imagine-art/skills): skills that teach Claude, Codex and Cursor to plan and make images, video, ads and sound with ImagineArt.
+- [ImagineArt CLI](https://github.com/imagine-art/cli): `npx imagineart` makes images, video and music from your terminal and connects the ImagineArt MCP to your AI apps.
+- [ImagineArt Skills](https://github.com/imagine-art/skills): skills that teach Claude Code, Cursor and Codex to plan and make images, video, ads and sound with ImagineArt.
+- [ImagineArt MCP](https://www.imagine.art/mcp?ref=github-imagine-js): connect ImagineArt to any AI app.
+
+If this is useful, a star helps us a lot ⭐
 
 ## Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md). `npm test` runs the unit tests; `npm run test:live` makes one real generation (5 credits) when `IMAGINE_API_KEY` is set.
-
-If this is useful, a star helps us a lot ⭐
 
 ## License
 
