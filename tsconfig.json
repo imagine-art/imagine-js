@@ -19,7 +19,7 @@
       "node"
     ],
     "paths": {
-      "@imagine-art/sdk": [
+      "@imagineartofficial/sdk": [
         "./src/index.ts"
       ]
     }

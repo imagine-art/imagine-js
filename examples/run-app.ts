@@ -1,6 +1,6 @@
 // Upload a photo, run an App on it, and print the output URLs.
 // Run: IMAGINE_API_KEY=... npx tsx examples/run-app.ts <app-id> <path/to/photo.png>
-import { Imagine } from "@imagine-art/sdk";
+import { Imagine } from "@imagineartofficial/sdk";
 
 const [appId, photo] = process.argv.slice(2);
 if (!appId || !photo) throw new Error("Usage: run-app.ts <app-id> <path/to/photo.png>");

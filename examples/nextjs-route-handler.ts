@@ -3,7 +3,7 @@
 //
 //   const res = await fetch("/api/generate", { method: "POST", body: JSON.stringify({ prompt }) });
 //   const { url } = await res.json();
-import { GenerationFailedError, Imagine, ImagineError } from "@imagine-art/sdk";
+import { GenerationFailedError, Imagine, ImagineError } from "@imagineartofficial/sdk";
 
 const imagine = new Imagine({ appName: "my-next-app" }); // reads IMAGINE_API_KEY
 
