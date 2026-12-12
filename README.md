@@ -25,6 +25,7 @@ The official JavaScript and TypeScript SDK for the [ImagineArt API](https://plat
 - [Retries, timeouts and cancelling](#retries-timeouts-and-cancelling)
 - [Examples](#examples)
 - [Not in v1 yet](#not-in-v1-yet)
+- [Same prompt, 4 models](#same-prompt-4-models)
 - [Related projects](#related-projects)
 
 ## Install
@@ -245,6 +246,19 @@ try {
 - Creating and deleting Apps, and managing API keys.
 
 Full API reference: [platform.imagine.art/docs](https://platform.imagine.art/docs?ref=github-imagine-js).
+
+## Same prompt, 4 models
+
+<p align="center"><img src="https://raw.githubusercontent.com/imagine-art/magi-2-api/main/assets/compare.gif" width="800" alt="One paper boat prompt and start frame run on Magi 2, Kling 4, Seedance 2.5 and MiniMax H3"></p>
+
+One start frame and one prompt, 5 seconds on each of four video models, all with sound. Pass `magi-2.0`, `kling-4.0`, `seedance-2.5` or `minimax-h3` as `model` to `imagine.video.generate`.
+
+| Model | Repo: example clips, exact prompts, price table, code |
+|---|---|
+| Magi 2 | [imagine-art/magi-2-api](https://github.com/imagine-art/magi-2-api) |
+| Kling 4 | [imagine-art/kling-4-api](https://github.com/imagine-art/kling-4-api) |
+| Seedance 2.5 | [imagine-art/seedance-2.5-api](https://github.com/imagine-art/seedance-2.5-api) |
+| MiniMax H3 | [imagine-art/minimax-h3-api](https://github.com/imagine-art/minimax-h3-api) |
 
 ## Related projects
 
