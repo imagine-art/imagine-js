@@ -1,7 +1,7 @@
 {
   "name": "@imagineartofficial/sdk",
   "version": "0.1.0",
-  "description": "Official ImagineArt JavaScript/TypeScript SDK for image, video and workflow generation",
+  "description": "AI image and video generation API for JavaScript, TypeScript and Node.js. The official ImagineArt SDK: Kling, Seedance, Nano Banana, GPT Image and more with one API key.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -57,7 +57,17 @@
     "video-api",
     "nano-banana",
     "seedance",
-    "kling"
+    "kling",
+    "image-to-video",
+    "image-editing",
+    "ai-image-generator",
+    "ai-video-generator",
+    "kling-api",
+    "seedance-api",
+    "nano-banana-api",
+    "gpt-image",
+    "seedream",
+    "minimax"
   ],
   "publishConfig": {
     "access": "public"
