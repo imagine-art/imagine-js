@@ -233,7 +233,7 @@ try {
 
 - A **429** is retried after its `Retry-After` time, up to `maxRetries` times (default 2).
 - **5xx and network errors** are retried with backoff (0.5 s, 1 s, 2 s ...) on reads only. A generate, upload or App run request is not resent after a 5xx, because the server may already have started, and charged for, the job.
-- Each HTTP request times out after `timeoutMs` (default 60 s). Polling has its own `timeoutMs` (default 10 minutes).
+- Each HTTP request times out after `timeoutMs` (default 60 s). Polling has its own `timeoutMs` (default 10 minutes), which also covers status checks that stall or are being retried.
 - Pass an `AbortSignal` as `signal` to any method to cancel it, including while it polls.
 
 ## Examples

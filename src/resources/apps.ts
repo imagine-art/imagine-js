@@ -90,7 +90,7 @@ export class Apps {
   /** Polls an App run until it completes. Throws GenerationFailedError if it fails. */
   async wait(taskId: string, options: PollOptions = {}): Promise<AppRun> {
     const run = await poll(
-      () => this.status(taskId, options),
+      (signal) => this.status(taskId, { signal }),
       (r) => r.status === "completed" || r.status === "failed",
       {
         intervalMs: options.pollIntervalMs ?? 5000,

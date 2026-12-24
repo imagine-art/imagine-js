@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GenerationFailedError } from "../src/index.js";
+import { GenerationFailedError, PollTimeoutError } from "../src/index.js";
 import { outputUrls } from "../src/resources/apps.js";
-import { client, mockFetch, ok } from "./helpers.js";
+import { client, mockFetch, ok, stalledResponse } from "./helpers.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -51,6 +51,17 @@ const completedRun = {
 };
 
 describe("apps", () => {
+  it("gives up on a stalled status check at timeoutMs", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => stalledResponse(init.signal)));
+    const settled = vi.fn();
+    const promise = client({ maxRetries: 2 }).apps.wait("t1", { timeoutMs: 10_000 }).catch((e: unknown) => e);
+    void promise.then(settled);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settled).toHaveBeenCalled();
+    expect(await promise).toBeInstanceOf(PollTimeoutError);
+  });
+
   it("lists public Apps, or yours with scope mine", async () => {
     const { calls } = mockFetch(ok([app]));
     await expect(client().apps.list({ scope: "mine" })).resolves.toMatchObject({ data: [app] });

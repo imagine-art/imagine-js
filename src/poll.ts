@@ -19,26 +19,34 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 /**
  * Calls `check` until `isDone` returns true, sleeping `intervalMs` between calls.
  * `check` may throw `Retry` to be called again after the interval (for statuses that briefly error).
+ * It must pass the signal it is given to its request: the signal aborts at the deadline, so a status
+ * check that stalls or waits to be retried cannot outlast `timeoutMs`.
  */
 export async function poll<T>(
-  check: () => Promise<T>,
+  check: (signal: AbortSignal) => Promise<T>,
   isDone: (value: T) => boolean,
   options: { intervalMs: number; timeoutMs: number; what: string; signal?: AbortSignal | undefined },
 ): Promise<T> {
+  const timedOut = () =>
+    new PollTimeoutError(`${options.what} did not finish within ${Math.round(options.timeoutMs / 1000)} s`);
   const deadline = Date.now() + options.timeoutMs;
-  for (;;) {
-    let value: T | typeof Retry;
-    try {
-      value = await check();
-    } catch (error) {
-      if (error !== Retry) throw error;
-      value = Retry;
+  const limit = linkSignal(options.timeoutMs, options.signal);
+  try {
+    for (;;) {
+      let value: T | typeof Retry;
+      try {
+        value = await check(limit.signal);
+      } catch (error) {
+        if (limit.timedOut && error === limit.signal.reason) throw timedOut();
+        if (error !== Retry) throw error;
+        value = Retry;
+      }
+      if (value !== Retry && isDone(value)) return value;
+      if (Date.now() + options.intervalMs > deadline) throw timedOut();
+      await sleep(options.intervalMs, options.signal);
     }
-    if (value !== Retry && isDone(value)) return value;
-    if (Date.now() + options.intervalMs > deadline) {
-      throw new PollTimeoutError(`${options.what} did not finish within ${Math.round(options.timeoutMs / 1000)} s`);
-    }
-    await sleep(options.intervalMs, options.signal);
+  } finally {
+    limit.done();
   }
 }
 

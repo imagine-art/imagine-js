@@ -24,7 +24,7 @@ export class Generations {
    */
   async wait(id: string, options: PollOptions = {}): Promise<Generation> {
     const generation = await poll(
-      () => this.get(id, options),
+      (signal) => this.get(id, { signal }),
       (g) => g.status === "completed" || g.status === "failed",
       {
         intervalMs: options.pollIntervalMs ?? 3000,

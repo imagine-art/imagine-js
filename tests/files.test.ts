@@ -2,7 +2,7 @@ import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConnectionError, ImagineError } from "../src/index.js";
+import { ConnectionError, ImagineError, PollTimeoutError } from "../src/index.js";
 import { client, fail, mockFetch, ok, stalledResponse } from "./helpers.js";
 
 afterEach(() => {
@@ -119,6 +119,25 @@ describe("files.upload", () => {
     await expect(client().files.upload(new Uint8Array([1]))).rejects.toThrow(/contentType/);
     await expect(client().files.upload(new Uint8Array([]), { contentType: "image/png" })).rejects.toThrow(/1 byte to 100 MB/);
     expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("gives up on a stalled status check at timeoutMs", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init: RequestInit) => {
+        if (init.method === "POST") return new Response(JSON.stringify(created.body));
+        return init.method === "PUT" ? new Response("") : stalledResponse(init.signal);
+      }),
+    );
+    const settled = vi.fn();
+    const promise = client({ maxRetries: 2 })
+      .files.upload(new Uint8Array([1]), { contentType: "image/png", timeoutMs: 10_000 })
+      .catch((e: unknown) => e);
+    void promise.then(settled);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settled).toHaveBeenCalled();
+    expect(await promise).toBeInstanceOf(PollTimeoutError);
   });
 
   it("keeps polling through a brief 500 from the status endpoint", async () => {

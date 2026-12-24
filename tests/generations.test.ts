@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GenerationFailedError, PollTimeoutError } from "../src/index.js";
-import { client, mockFetch, ok } from "./helpers.js";
+import { AuthenticationError, GenerationFailedError, PollTimeoutError } from "../src/index.js";
+import { client, fail, mockFetch, ok, stalledResponse } from "./helpers.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -79,6 +79,64 @@ describe("image.generate and video.generate", () => {
     const promise = client().image.generate({ model: "m", input: {} }, { timeoutMs: 7000 }).catch((e: unknown) => e);
     await vi.runAllTimersAsync();
     expect(await promise).toBeInstanceOf(PollTimeoutError);
+  });
+
+  it("gives up at timeoutMs when a status check stalls, and cancels that check", async () => {
+    vi.useFakeTimers();
+    let check: AbortSignal | undefined;
+    const fetch = vi.fn(async (_url: unknown, init: RequestInit) => {
+      if (init.method === "POST") return new Response(JSON.stringify(ok({ id: "g1", status: "pending" }).body));
+      check = init.signal!;
+      return stalledResponse(init.signal);
+    });
+    vi.stubGlobal("fetch", fetch);
+    const settled = vi.fn();
+    const promise = client({ maxRetries: 2 })
+      .image.generate({ model: "m", input: {} }, { timeoutMs: 10_000 })
+      .catch((e: unknown) => e);
+    void promise.then(settled);
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalled();
+    expect(await promise).toBeInstanceOf(PollTimeoutError);
+    expect(await promise).toMatchObject({ message: "Generation g1 did not finish within 10 s" });
+    expect(check!.aborted).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("gives up at timeoutMs while a status check waits out a long Retry-After", async () => {
+    vi.useFakeTimers();
+    const { calls } = mockFetch(
+      { status: 202, ...ok({ id: "g1", status: "pending" }) },
+      fail(429, 1, "slow down", { "Retry-After": "60" }),
+    );
+    const settled = vi.fn();
+    const promise = client({ maxRetries: 2 })
+      .image.generate({ model: "m", input: {} }, { timeoutMs: 10_000 })
+      .catch((e: unknown) => e);
+    void promise.then(settled);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settled).toHaveBeenCalled();
+    expect(await promise).toBeInstanceOf(PollTimeoutError);
+    expect(calls).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("still throws a status check's own error, and leaves no timer behind", async () => {
+    vi.useFakeTimers();
+    mockFetch({ status: 202, ...ok({ id: "g1", status: "pending" }) }, fail(401, 1000, "bad key"));
+    await expect(client().image.generate({ model: "m", input: {} })).rejects.toBeInstanceOf(AuthenticationError);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("rethrows the caller's reason when they abort during a stalled status check", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init: RequestInit) => stalledResponse(init.signal)));
+    const controller = new AbortController();
+    const promise = client().generations.wait("g1", { signal: controller.signal }).catch((e: unknown) => e);
+    setTimeout(() => controller.abort(new Error("stop")), 10);
+    expect(await promise).toEqual(new Error("stop"));
   });
 
   it("stops polling when the signal aborts", async () => {

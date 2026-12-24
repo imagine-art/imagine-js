@@ -67,9 +67,9 @@ export class Files {
       return { id: created.id, url, status: "pending", ...(created.type ? { type: created.type } : {}) };
     }
     const done = await poll(
-      async () => {
+      async (signal) => {
         try {
-          return await this.status(created.id, options);
+          return await this.status(created.id, { signal });
         } catch (error) {
           // The status endpoint can answer 500 for a moment while the file is processed.
           if (error instanceof InternalServerError) throw Retry;
