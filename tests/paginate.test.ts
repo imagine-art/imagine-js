@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InternalServerError } from "../src/index.js";
+import { ImagineError, InternalServerError } from "../src/index.js";
 import { client, fail, mockFetch, ok } from "./helpers.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -75,6 +75,25 @@ describe("listAll", () => {
     const { calls } = mockFetch(ok([{ id: "a" }]));
     expect(await collect(client().models.listAll())).toEqual(["a"]);
     expect(calls).toHaveLength(1);
+  });
+
+  it("stops instead of looping forever when the API repeats a cursor", async () => {
+    const { calls } = mockFetch(page(["a"], "c1"), page(["b"], "c1"));
+    const seen: string[] = [];
+    const loop = async () => {
+      for await (const item of client().models.listAll()) seen.push(item.id);
+    };
+    const error = await loop().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ImagineError);
+    expect((error as Error).message).toMatch(/repeated cursor/);
+    expect(seen).toEqual(["a", "b"]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("stops when cursors cycle back to an earlier page", async () => {
+    const { calls } = mockFetch(page(["a"], "c1"), page(["b"], "c2"), page(["c"], "c1"));
+    await expect(collect(client().models.listAll())).rejects.toThrow(/repeated cursor/);
+    expect(calls).toHaveLength(3);
   });
 
   it("throws the error of a page that fails, after the items before it", async () => {
