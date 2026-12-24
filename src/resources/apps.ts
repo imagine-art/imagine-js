@@ -1,5 +1,6 @@
 import type { Imagine } from "../client.js";
 import { GenerationFailedError, ImagineError } from "../errors.js";
+import { paginate } from "../paginate.js";
 import { follow, poll } from "../poll.js";
 import type {
   App,
@@ -19,6 +20,11 @@ export class Apps {
   /** Public Apps, or your organization's with `{ scope: "mine" }`. */
   list(params: ListAppsParams = {}, options: RequestOptions = {}): Promise<Page<App>> {
     return this.client.requestPage<App>("/flow/app/", { ...params }, options);
+  }
+
+  /** Every App that `list` would return: loop with `for await`, and pages are fetched as you reach them. */
+  listAll(params: ListAppsParams = {}, options: RequestOptions = {}): AsyncGenerator<App, void, undefined> {
+    return paginate((p: ListAppsParams, o) => this.list(p, o), params, options);
   }
 
   /** One App, with the inputs it takes. */

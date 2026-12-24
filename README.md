@@ -119,13 +119,24 @@ const generation = await imagine.generations.get(id);
 // Poll until it ends. Throws GenerationFailedError if it fails (its credits are refunded).
 const done = await imagine.generations.wait(id, { pollIntervalMs: 3000 });
 
-// History, newest first. Filter by model or status; page with limit and cursor.
-const page = await imagine.generations.list({ model: "z-image-turbo", status: "completed", limit: 20 });
-for (const g of page.data) console.log(g.id, g.model, g.credits, g.created_at);
+// History, newest first. Filter by model or status.
+for await (const g of imagine.generations.listAll({ model: "z-image-turbo", status: "completed" })) {
+  console.log(g.id, g.model, g.credits, g.created_at);
+}
+```
 
+### Listing everything
+
+`generations`, `files`, `apps` and `models` each have a `list()`, which returns one page (only 20 models without a `limit`, for example), and a `listAll()`, which goes through every item. `listAll()` requests a page only when your loop reaches it, so you can `break` at any time. There, `limit` sets the page size, not the total.
+
+To page by hand, pass the same filters again with the cursor:
+
+```ts
+const filters = { model: "z-image-turbo", status: "completed", limit: 50 } as const;
+const page = await imagine.generations.list(filters);
 const cursor = page.pagination?.next_cursor;
 if (cursor) {
-  const next = await imagine.generations.list({ cursor });
+  const next = await imagine.generations.list({ ...filters, cursor });
 }
 ```
 
@@ -188,8 +199,8 @@ const history = await imagine.apps.results(app.id, { limit: 10 });
 ## Models and prices
 
 ```ts
-const { data: models } = await imagine.models.list({ limit: 100 }); // 20 without a limit
-// [{ id: "z-image-turbo", type: "image", inputs: [{ name: "prompt", kind: "string", required: true }, ...] }]
+for await (const model of imagine.models.listAll()) console.log(model.id, model.inputs);
+// "z-image-turbo", [{ name: "prompt", kind: "string", required: true }, ...]
 
 const prices = await imagine.models.cost();
 // { "image/generate": { "z-image-turbo": { base: 5 }, ... }, "video/generate": { ... } }

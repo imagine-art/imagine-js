@@ -1,5 +1,6 @@
 import type { Imagine } from "../client.js";
 import { GenerationFailedError } from "../errors.js";
+import { paginate } from "../paginate.js";
 import { poll } from "../poll.js";
 import type { Generation, ListGenerationsParams, Page, PollOptions, RequestOptions } from "../types.js";
 
@@ -16,6 +17,11 @@ export class Generations {
   /** Past generations, newest first. Output URLs are signed and expire after 166 hours. */
   list(params: ListGenerationsParams = {}, options: RequestOptions = {}): Promise<Page<Generation>> {
     return this.client.requestPage<Generation>("/generations", { ...params }, options);
+  }
+
+  /** Every past generation, newest first: loop with `for await`, and pages are fetched as you reach them. */
+  listAll(params: ListGenerationsParams = {}, options: RequestOptions = {}): AsyncGenerator<Generation, void, undefined> {
+    return paginate((p: ListGenerationsParams, o) => this.list(p, o), params, options);
   }
 
   /**

@@ -1,5 +1,6 @@
 import type { Imagine } from "../client.js";
 import { ConnectionError, ImagineError, InternalServerError } from "../errors.js";
+import { paginate } from "../paginate.js";
 import { linkSignal, poll, Retry } from "../poll.js";
 import type { FileSummary, ListParams, Page, RequestOptions, UploadedFile, UploadOptions } from "../types.js";
 
@@ -96,6 +97,11 @@ export class Files {
   /** Your uploads, newest first. `limit` is 1 to 100 (default 20). */
   list(params: ListParams = {}, options: RequestOptions = {}): Promise<Page<FileSummary>> {
     return this.client.requestPage<FileSummary>("/assets/files", { ...params }, options);
+  }
+
+  /** Every upload, newest first: loop with `for await`, and pages are fetched as you reach them. */
+  listAll(params: ListParams = {}, options: RequestOptions = {}): AsyncGenerator<FileSummary, void, undefined> {
+    return paginate((p: ListParams, o) => this.list(p, o), params, options);
   }
 
   /** Deletes an upload; its URL stops working. */
