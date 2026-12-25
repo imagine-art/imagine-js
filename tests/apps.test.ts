@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GenerationFailedError, PollTimeoutError } from "../src/index.js";
+import { GenerationFailedError, InternalServerError, PollTimeoutError } from "../src/index.js";
 import { outputUrls } from "../src/resources/apps.js";
-import { client, mockFetch, ok, stalledResponse } from "./helpers.js";
+import { client, fail, mockFetch, ok, stalledResponse } from "./helpers.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -176,6 +176,25 @@ describe("apps", () => {
     // One POST to start the runs, then one status check for each run.
     // After t1 fails, t2 must not be checked again.
     expect(calls.map((c) => c.url.pathname)).toEqual(["/v1/flow/app/run", "/v1/flow/app/t1/status", "/v1/flow/app/t2/status"]);
+  });
+
+  it("keeps polling every run when a status check fails with a 5xx", async () => {
+    vi.useFakeTimers();
+    mockFetch(
+      ok([pendingRun, { ...pendingRun, task_id: "t2" }]),
+      fail(503, 1300, "unavailable"),
+      ok({ ...pendingRun, task_id: "t2" }),
+      ok(completedRun),
+      ok({ ...completedRun, task_id: "t2" }),
+    );
+    const promise = client().apps.run("app_1", [], { executionCount: 2 }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await promise).toMatchObject([{ task_id: "t1", status: "completed" }, { task_id: "t2", status: "completed" }]);
+  });
+
+  it("throws from wait when the first status check fails with a 5xx", async () => {
+    mockFetch(fail(500, 1300, "server error"));
+    await expect(client().apps.wait("t1")).rejects.toBeInstanceOf(InternalServerError);
   });
 
   it("still cancels every run with the caller's signal", async () => {

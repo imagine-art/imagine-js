@@ -162,9 +162,13 @@ describe("files.upload", () => {
     expect(calls).toHaveLength(5);
   });
 
-  it("keeps polling through a brief 500 from the status endpoint", async () => {
+  it.each([
+    ["500", fail(500, 1, "processing")],
+    ["429", fail(429, 1429, "slow down")],
+    ["network error", new TypeError("fetch failed")],
+  ])("keeps polling through a brief %s from the status endpoint", async (_name, failure) => {
     vi.useFakeTimers();
-    mockFetch(created, { status: 200 }, fail(500, 1, "processing"), finished);
+    mockFetch(created, { status: 200 }, failure, finished);
     const promise = client().files.upload(new Uint8Array([1]), { contentType: "image/png" });
     await vi.runAllTimersAsync();
     await expect(promise).resolves.toMatchObject({ status: "finished" });

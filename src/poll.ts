@@ -1,4 +1,4 @@
-import { PollTimeoutError } from "./errors.js";
+import { ConnectionError, InternalServerError, PollTimeoutError, RateLimitError } from "./errors.js";
 
 /** Resolves after `ms`, or rejects with the signal's reason when it aborts. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -21,7 +21,10 @@ const LAST_CHECK_MS = 1000;
 
 /**
  * Calls `check` until `isDone` returns true, sleeping `intervalMs` between calls.
- * `check` may throw `Retry` to be called again after the interval (for statuses that briefly error).
+ * A check that fails for a reason that may pass (see `isTemporary`) is made again after the interval: the
+ * job goes on whether or not we can see it. This is only for a job known to exist, because it was just
+ * `submitted` or an earlier check found it. Otherwise the error is thrown, so that waiting with, say, a
+ * wrong base URL doesn't take until `timeoutMs` to fail.
  * It must pass the signal it is given to its request: the signal aborts at the deadline, so a status
  * check that stalls or waits to be retried cannot outlast `timeoutMs`.
  * For the same reason the last sleep is cut short: the last check starts `LAST_CHECK_MS` before the
@@ -30,10 +33,13 @@ const LAST_CHECK_MS = 1000;
 export async function poll<T>(
   check: (signal: AbortSignal) => Promise<T>,
   isDone: (value: T) => boolean,
-  options: { intervalMs: number; timeoutMs: number; what: string; signal?: AbortSignal | undefined },
+  options: { intervalMs: number; timeoutMs: number; what: string; submitted: boolean; signal?: AbortSignal | undefined },
 ): Promise<T> {
+  let exists = options.submitted;
+  /** Why the latest check failed, or undefined if it got an answer. */
+  let failure: unknown;
   const timedOut = () =>
-    new PollTimeoutError(`${options.what} did not finish within ${Math.round(options.timeoutMs / 1000)} s`);
+    new PollTimeoutError(`${options.what} did not finish within ${Math.round(options.timeoutMs / 1000)} s`, { cause: failure });
   const deadline = Date.now() + options.timeoutMs;
   const lastCheckMs = Math.min(LAST_CHECK_MS, options.intervalMs);
   const limit = linkSignal(options.timeoutMs, options.signal);
@@ -42,15 +48,16 @@ export async function poll<T>(
   let isLastCheck = options.timeoutMs <= lastCheckMs;
   try {
     for (;;) {
-      let value: T | typeof Retry;
       try {
-        value = await check(limit.signal);
+        const value = await check(limit.signal);
+        if (isDone(value)) return value;
+        exists = true;
+        failure = undefined;
       } catch (error) {
         if (limit.timedOut && error === limit.signal.reason) throw timedOut();
-        if (error !== Retry) throw error;
-        value = Retry;
+        if (!exists || !isTemporary(error)) throw error;
+        failure = error;
       }
-      if (value !== Retry && isDone(value)) return value;
       if (isLastCheck) throw timedOut();
       // Already past 0 when this check was slow to answer: the last one then starts straight away.
       const untilLastCheck = Math.max(0, deadline - lastCheckMs - Date.now());
@@ -60,6 +67,11 @@ export async function poll<T>(
   } finally {
     limit.done();
   }
+}
+
+/** Failures that say nothing about the job itself: a rate limit, a server error, or no response. */
+function isTemporary(error: unknown): boolean {
+  return error instanceof RateLimitError || error instanceof InternalServerError || error instanceof ConnectionError;
 }
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -114,6 +126,3 @@ export function follow(signal: AbortSignal | undefined, controller: AbortControl
 }
 
 const noop = () => {};
-
-/** Thrown inside a `poll` check to try again after the interval. */
-export const Retry = Symbol("Retry");

@@ -163,7 +163,7 @@ Every error is an `ImagineError` with `status` (HTTP), `code` (ImagineArt's erro
 | `InternalServerError` | 5xx: a server or upstream failure |
 | `ConnectionError` | No response: a network failure, or `timeoutMs` passed |
 | `GenerationFailedError` | A generation or App run ended as failed; the final status is in `result` |
-| `PollTimeoutError` | Polling gave up; the job may still finish |
+| `PollTimeoutError` | Polling gave up; the job may still finish. If the last status check failed, its error is in `cause` |
 | `ImagineError` | Anything else, such as 400 (invalid input), 404, 410 (model disabled), 422 or 451 (prompt rejected) |
 
 ```ts
@@ -188,6 +188,7 @@ try {
 - A **429** is retried after its `Retry-After` time, up to `maxRetries` times (default 2).
 - **5xx and network errors** are retried with backoff (0.5 s, 1 s, 2 s ...) on reads only. A generate, upload or App run request is not resent after a 5xx, because the server may already have started, and charged for, the job.
 - Each HTTP request times out after `timeoutMs` (default 60 s). Polling has its own `timeoutMs` (default 10 minutes), which also covers status checks that stall or are being retried.
+- While `generate`, `upload` or `apps.run` waits, a status check that still fails after its retries with a **429, 5xx or network error** doesn't end the wait: the job goes on, so the SDK checks again after the poll interval, until the polling `timeoutMs`. `generations.wait` and `apps.wait` do the same once a check has found the job. Other errors, such as a 401, are thrown at once.
 - Pass an `AbortSignal` as `signal` to any method to cancel it, including while it polls.
 
 ## Not in v1 yet
