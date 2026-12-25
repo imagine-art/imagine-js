@@ -272,13 +272,38 @@ describe("image.generate and video.generate", () => {
       failure,
       ok({ id: "g1", status: "completed", images: [image] }),
     );
+    const settled = vi.fn();
     const promise = client().image.generate({ model: "m", input: {} }).catch((e: unknown) => e);
+    void promise.then(settled);
     await vi.advanceTimersByTimeAsync(11_999);
     expect(calls).toHaveLength(5);
     await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalled();
     expect(await promise).toEqual({ id: "g1", status: "completed", images: [image] });
     expect(calls.map((c) => c.method)).toEqual(["POST", "GET", "GET", "GET", "GET", "GET"]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("checks again after the interval once a status check has used up its own retries", async () => {
+    vi.useFakeTimers();
+    const limited = fail(429, 1429, "slow down", { "Retry-After": "1" });
+    const { calls } = mockFetch(
+      { status: 202, ...ok({ id: "g1", status: "pending" }) },
+      limited,
+      limited,
+      limited,
+      ok({ id: "g1", status: "completed", images: [image] }),
+    );
+    const settled = vi.fn();
+    const promise = client({ maxRetries: 2 }).image.generate({ model: "m", input: {} }).catch((e: unknown) => e);
+    void promise.then(settled);
+    // The check and its two retries take 2 s, then the usual 3 s interval follows.
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(calls).toHaveLength(4);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalled();
+    expect(await promise).toMatchObject({ status: "completed" });
+    expect(calls).toHaveLength(5);
   });
 
   it("gives the last status check's error as the cause of a PollTimeoutError, if it failed", async () => {
@@ -288,8 +313,11 @@ describe("image.generate and video.generate", () => {
     const pending = ok({ id: "g1", status: "pending" });
     const run = async (...checks: Parameters<typeof mockFetch>) => {
       mockFetch(submitted, ...checks);
+      const settled = vi.fn();
       const promise = client().image.generate({ model: "m", input: {} }, { timeoutMs: 5000 }).catch((e: unknown) => e);
+      void promise.then(settled);
       await vi.advanceTimersByTimeAsync(5000);
+      expect(settled).toHaveBeenCalled();
       return promise;
     };
     const failed = await run(pending, down, down);
@@ -368,8 +396,11 @@ describe("generations", () => {
     expect(calls).toHaveLength(1);
 
     mockFetch(ok({ id: "g1", status: "processing" }), down, ok({ id: "g1", status: "completed" }));
+    const settled = vi.fn();
     const promise = client().generations.wait("g1").catch((e: unknown) => e);
+    void promise.then(settled);
     await vi.advanceTimersByTimeAsync(6000);
+    expect(settled).toHaveBeenCalled();
     expect(await promise).toMatchObject({ status: "completed" });
   });
 });

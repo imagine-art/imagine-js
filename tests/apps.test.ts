@@ -187,8 +187,11 @@ describe("apps", () => {
       ok(completedRun),
       ok({ ...completedRun, task_id: "t2" }),
     );
+    const settled = vi.fn();
     const promise = client().apps.run("app_1", [], { executionCount: 2 }).catch((e: unknown) => e);
+    void promise.then(settled);
     await vi.advanceTimersByTimeAsync(5000);
+    expect(settled).toHaveBeenCalled();
     expect(await promise).toMatchObject([{ task_id: "t1", status: "completed" }, { task_id: "t2", status: "completed" }]);
   });
 
