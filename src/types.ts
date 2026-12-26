@@ -87,7 +87,7 @@ export interface ListGenerationsParams extends ListParams {
 
 // Files
 
-export type FileStatus = "pending" | "finished" | "error";
+export type FileStatus = "pending" | "processing" | "finished" | "error";
 
 export interface UploadedFile {
   id: string;

@@ -170,6 +170,32 @@ describe("files.upload", () => {
     await expect(promise).resolves.toMatchObject({ status: "finished" });
   });
 
+  it.each([
+    ["finished", { status: "finished" }],
+    ["error", { message: "File f1 could not be processed" }],
+  ])("keeps waiting while the file is processing, until it is %s", async (status, outcome) => {
+    vi.useFakeTimers();
+    const processing = ok({ id: "f1", type: "image", status: "processing" });
+    const { calls } = mockFetch(created, { status: 200 }, pending, processing, processing, ok({ id: "f1", status }));
+    const promise = client()
+      .files.upload(new Uint8Array([1]), { contentType: "image/png" })
+      .catch((e: unknown) => e);
+    await vi.runAllTimersAsync();
+    expect(await promise).toMatchObject(outcome);
+    expect(calls).toHaveLength(6);
+  });
+
+  it("throws PollTimeoutError when the file is still processing at timeoutMs", async () => {
+    vi.useFakeTimers();
+    const processing = ok({ id: "f1", type: "image", status: "processing" });
+    mockFetch(created, { status: 200 }, processing, processing, processing);
+    const promise = client()
+      .files.upload(new Uint8Array([1]), { contentType: "image/png", timeoutMs: 4000 })
+      .catch((e: unknown) => e);
+    await vi.runAllTimersAsync();
+    expect(await promise).toBeInstanceOf(PollTimeoutError);
+  });
+
   it("throws when processing ends in error, or the PUT fails", async () => {
     vi.useFakeTimers();
     mockFetch(created, { status: 200 }, ok({ id: "f1", status: "error" }));

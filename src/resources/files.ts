@@ -77,7 +77,7 @@ export class Files {
           throw error;
         }
       },
-      (f) => f.status !== "pending",
+      (f) => f.status === "finished" || f.status === "error",
       { intervalMs: 2000, timeoutMs: options.timeoutMs ?? 120_000, what: `File ${created.id}`, signal: options.signal },
     );
     if (done.status === "error") throw new ImagineError(`File ${created.id} could not be processed`, { body: done });
