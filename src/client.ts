@@ -45,9 +45,14 @@ export class Imagine {
     if (!apiKey) {
       throw new ImagineError("Missing API key: pass `apiKey` or set the IMAGINE_API_KEY environment variable.");
     }
+    checkHeader(`Bearer ${apiKey}`, "`apiKey` (or IMAGINE_API_KEY)");
     this.#apiKey = apiKey;
+    if (options.appName !== undefined) checkHeader(options.appName, "`appName`");
     this.#appName = options.appName;
     this.baseURL = stripTrailingSlashes(options.baseURL ?? env("IMAGINE_BASE_URL") ?? DEFAULT_BASE_URL);
+    if (!isHttpURL(this.baseURL)) {
+      throw new ImagineError(`\`baseURL\` (or IMAGINE_BASE_URL) must be a full http:// or https:// URL, not "${this.baseURL}".`);
+    }
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxRetries = options.maxRetries ?? 2;
 
@@ -185,6 +190,27 @@ function backoff(attempt: number): number {
 /** An environment variable, or undefined when it is unset or empty, or there is no `process` (browsers, some edge runtimes). */
 function env(name: string): string | undefined {
   return (typeof process === "undefined" ? undefined : process.env[name]) || undefined;
+}
+
+/** Throws when fetch would refuse to send `value` as a header, which it would do on every request. */
+function checkHeader(value: string, option: string): void {
+  try {
+    new Headers({ "X-Check": value });
+  } catch {
+    // Without the cause: its message can quote the value, which may be the API key.
+    throw new ImagineError(
+      `${option} has a character that cannot be sent in an HTTP header, such as a curly quote, a dash like "–", an emoji or a line break.`,
+    );
+  }
+}
+
+function isHttpURL(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 /** The URL without trailing slashes. A loop, not a regex, so a long run of slashes stays linear time. */

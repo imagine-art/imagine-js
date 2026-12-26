@@ -41,6 +41,46 @@ describe("Imagine client", () => {
     expect(client({ baseURL: "https://example.test/v1" }).baseURL).toBe("https://example.test/v1");
   });
 
+  it.each(["Studio – Café", "my app ✨", "my\napp"])("rejects an appName that no header can carry: %j", (appName) => {
+    expect(() => client({ appName })).toThrow(ImagineError);
+    expect(() => client({ appName })).toThrow(/`appName` has a character/);
+  });
+
+  it("accepts an appName with Latin-1 letters", async () => {
+    const { calls } = mockFetch(ok({}));
+    await client({ appName: "Café" }).models.cost();
+    expect(calls[0]!.headers["x-imagine-app"]).toBe("Café");
+  });
+
+  it.each(["“sk-secret”", "sk-secret\nsk-other"])("rejects an API key that no header can carry, without quoting it: %j", (apiKey) => {
+    let error: unknown;
+    try {
+      client({ apiKey });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ImagineError);
+    expect((error as ImagineError).message).toMatch(/`apiKey` \(or IMAGINE_API_KEY\) has a character/);
+    expect((error as ImagineError).message).not.toContain("secret");
+    expect((error as ImagineError).cause).toBeUndefined();
+  });
+
+  it("accepts an API key read from a file with a trailing newline", async () => {
+    const { calls } = mockFetch(ok({}));
+    await client({ apiKey: "file-key\n" }).models.cost();
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each(["", "api.imagine.art/v1", "localhost:3000/v1", "/v1"])("rejects a baseURL that is not an http URL: %j", (baseURL) => {
+    expect(() => client({ baseURL })).toThrow(ImagineError);
+    expect(() => client({ baseURL })).toThrow(/`baseURL` \(or IMAGINE_BASE_URL\)/);
+  });
+
+  it("rejects an IMAGINE_BASE_URL without a scheme", () => {
+    vi.stubEnv("IMAGINE_BASE_URL", "dev-api.imagine.art/v1");
+    expect(() => client()).toThrow(/not "dev-api.imagine.art\/v1"/);
+  });
+
   it("strips every trailing slash from the base URL and leaves other URLs as they are", () => {
     expect(client({ baseURL: "https://api.imagine.art///" }).baseURL).toBe("https://api.imagine.art");
     expect(client({ baseURL: "https://api.imagine.art" }).baseURL).toBe("https://api.imagine.art");
