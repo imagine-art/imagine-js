@@ -1,7 +1,7 @@
 import type { Imagine } from "../client.js";
-import { ConnectionError, ImagineError, InternalServerError } from "../errors.js";
+import { ConnectionError, ImagineError } from "../errors.js";
 import { paginate } from "../paginate.js";
-import { linkSignal, poll, Retry } from "../poll.js";
+import { linkSignal, poll } from "../poll.js";
 import type { FileSummary, ListParams, Page, RequestOptions, UploadedFile, UploadOptions } from "../types.js";
 
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -67,18 +67,17 @@ export class Files {
     if (options.wait === false) {
       return { id: created.id, url, status: "pending", ...(created.type ? { type: created.type } : {}) };
     }
+    // The status endpoint can answer 500 for a moment while the file is processed; `poll` checks again.
     const done = await poll(
-      async (signal) => {
-        try {
-          return await this.status(created.id, { signal });
-        } catch (error) {
-          // The status endpoint can answer 500 for a moment while the file is processed.
-          if (error instanceof InternalServerError) throw Retry;
-          throw error;
-        }
-      },
+      (signal) => this.status(created.id, { signal }),
       (f) => f.status !== "pending",
-      { intervalMs: 2000, timeoutMs: options.timeoutMs ?? 120_000, what: `File ${created.id}`, signal: options.signal },
+      {
+        intervalMs: 2000,
+        timeoutMs: options.timeoutMs ?? 120_000,
+        what: `File ${created.id}`,
+        submitted: true,
+        signal: options.signal,
+      },
     );
     if (done.status === "error") throw new ImagineError(`File ${created.id} could not be processed`, { body: done });
     return done;
