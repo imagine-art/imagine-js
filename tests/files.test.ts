@@ -1,8 +1,10 @@
-import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, rm, truncate, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConnectionError, ImagineError, PollTimeoutError } from "../src/index.js";
+import { ConnectionError, Imagine, ImagineError, PollTimeoutError } from "../src/index.js";
 import { client, fail, mockFetch, ok, stalledResponse } from "./helpers.js";
 
 afterEach(() => {
@@ -56,8 +58,45 @@ describe("files.upload", () => {
       const { calls } = mockFetch(created, { status: 200 });
       await client().files.upload(path, { wait: false });
       expect(calls[0]!.body).toEqual({ content_type: "image/jpeg", content_length: 2 });
-      expect(Buffer.from(calls[1]!.body as Uint8Array)).toEqual(Buffer.from([9, 9]));
+      // The file goes out as a Blob that fetch reads from disk, not as a copy held in memory.
+      expect(calls[1]!.body).toBeInstanceOf(Blob);
+      expect(Buffer.from(await (calls[1]!.body as Blob).arrayBuffer())).toEqual(Buffer.from([9, 9]));
+      expect(calls[1]!.headers).toEqual({ "content-type": "image/jpeg" });
     } finally {
+      await rm(dir, { recursive: true });
+    }
+  });
+
+  it("refuses to send a file that changes during the upload", async () => {
+    // A real local server and the real fetch, because the check that catches this lives inside Node.
+    const dir = await mkdtemp(join(tmpdir(), "imagine-"));
+    const path = join(dir, "clip.mp4");
+    await writeFile(path, new Uint8Array(2 * 1024 * 1024).fill(7));
+    let received = -1;
+    const server = createServer((req, res) => {
+      if (req.method === "POST") {
+        // The file is cut down to 10 bytes after the SDK opened it, just before the PUT starts.
+        void truncate(path, 10).then(() => {
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify({ status: "success", data: { id: "f1", upload_url: `http://127.0.0.1:${port()}/put` } }));
+        });
+        return;
+      }
+      let n = 0;
+      req.on("data", (c: Buffer) => (n += c.length));
+      req.on("end", () => ((received = n), res.end()));
+      req.on("error", () => {});
+    });
+    const port = () => (server.address() as AddressInfo).port;
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const imagine = new Imagine({ apiKey: "test-key", maxRetries: 0, baseURL: `http://127.0.0.1:${port()}/v1` });
+      const error = await imagine.files.upload(path, { wait: false }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ConnectionError);
+      expect(received).toBe(-1); // storage never received a PUT body
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
       await rm(dir, { recursive: true });
     }
   });

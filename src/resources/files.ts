@@ -111,25 +111,27 @@ export class Files {
 }
 
 /**
- * Reads a file from disk, but checks its size before reading it.
+ * Gets a file from disk ready to upload, checking its size before reading it.
  *
- * Why this is needed. The old code read the whole file into memory and only then
- * checked the 100 MB limit. A big video was loaded into memory just to be refused,
- * and a file over 2 GB crashed with a raw Node error instead of a clear SDK error.
+ * A file too big for the limit is refused with a clear error before anything is read.
  *
- * What it does. It opens the file once, asks that open file for its size, and stops
- * with a clear error if the file is too big. Only a file within the limit is read.
- * Using the same open file for both steps means the size we check is the file we read.
+ * A normal file is returned as a Blob that reads from disk while fetch sends it, instead
+ * of being loaded into memory first. Loading it first meant a 100 MB video held 300 MB or
+ * more during the upload on Node, because the bytes are copied on their way out. Every
+ * runtime sends a Blob the same way it sends bytes, with its exact length, so storage
+ * gets the same request as before. On Node, if the file changes after this point, fetch
+ * refuses to send it, so a half written file is never uploaded.
  */
-async function readWithinLimit(path: string): Promise<Uint8Array> {
+async function readWithinLimit(path: string): Promise<Uint8Array | Blob> {
   const { open } = await import("node:fs/promises");
   const handle = await open(path, "r");
   try {
-    const { size } = await handle.stat();
-    // Only refuse early when the file is too big. Some paths, such as /dev/stdin or a
-    // named pipe, say their size is 0 before they are read, so an empty looking file is
-    // still read and checked afterwards by the caller, exactly as before this change.
-    if (size > MAX_BYTES) checkSize(size);
+    const info = await handle.stat();
+    if (info.size > MAX_BYTES) checkSize(info.size);
+    // Some paths, such as /dev/stdin, a named pipe or files under /proc on Linux, say their
+    // size is 0 before they are read. Those are read into memory and checked as before.
+    const { openAsBlob } = await import("node:fs");
+    if (info.isFile() && info.size > 0 && typeof openAsBlob === "function") return await openAsBlob(path);
     return await handle.readFile();
   } finally {
     await handle.close();
