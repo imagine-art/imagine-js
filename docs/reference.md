@@ -53,6 +53,28 @@ const pending = await imagine.image.generate({ model: "z-image-turbo", input: { 
 pending.status; // "pending"
 ```
 
+### Resume after an interrupted status check
+
+If the server accepted a job and automatic polling stopped, the SDK exposes
+`generationId` on the polling error. Save that ID and check the same job once
+connectivity returns. Submitting again can spend credits twice.
+
+```ts
+import { ImagineError } from "@imagineartofficial/sdk";
+
+try {
+  await imagine.video.generate(params);
+} catch (error) {
+  if (!(error instanceof ImagineError) || !error.generationId) throw error;
+  await imagine.generations.wait(error.generationId);
+}
+```
+
+If the submission response itself was lost, there may be no ID even though the
+job started. Check recent generations before deciding whether to submit again.
+For recovery across process restarts, use `wait: false` and persist the returned
+ID before calling `generations.wait`.
+
 ## Generations
 
 ```ts

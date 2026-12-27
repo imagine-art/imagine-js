@@ -6,6 +6,8 @@ export class ImagineError extends Error {
   readonly code: number | undefined;
   /** The parsed response body, when there was one. */
   readonly body: unknown;
+  /** Accepted image or video whose automatic status check was interrupted. Resume with generations.wait(id). */
+  declare readonly generationId?: string;
 
   constructor(
     message: string,
