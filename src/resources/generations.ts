@@ -1,5 +1,5 @@
 import type { Imagine } from "../client.js";
-import { GenerationFailedError } from "../errors.js";
+import { GenerationFailedError, ImagineError } from "../errors.js";
 import { paginate } from "../paginate.js";
 import { poll } from "../poll.js";
 import type { Generation, ListGenerationsParams, Page, PollOptions, RequestOptions } from "../types.js";
@@ -29,16 +29,26 @@ export class Generations {
    * Throws GenerationFailedError if it fails (its credits are refunded) and PollTimeoutError after `timeoutMs`.
    */
   async wait(id: string, options: PollOptions = {}): Promise<Generation> {
-    const generation = await poll(
-      (signal) => this.get(id, { signal }),
-      (g) => g.status === "completed" || g.status === "failed",
-      {
-        intervalMs: options.pollIntervalMs ?? 3000,
-        timeoutMs: options.timeoutMs ?? TEN_MINUTES,
-        what: `Generation ${id}`,
-        signal: options.signal,
-      },
-    );
+    let generation: Generation;
+    try {
+      generation = await poll(
+        (signal) => this.get(id, { signal }),
+        (g) => g.status === "completed" || g.status === "failed",
+        {
+          intervalMs: options.pollIntervalMs ?? 3000,
+          timeoutMs: options.timeoutMs ?? TEN_MINUTES,
+          what: `Generation ${id}`,
+          signal: options.signal,
+        },
+      );
+    } catch (error) {
+      // Both generate() and a later wait() can lose contact with the same job.
+      // Keep the original error class, cause and HTTP details. A caller owns its abort reason.
+      if (error instanceof ImagineError && error !== options.signal?.reason) {
+        Object.assign(error, { generationId: id });
+      }
+      throw error;
+    }
     if (generation.status === "failed") throw new GenerationFailedError(`Generation ${id} failed`, generation);
     return generation;
   }

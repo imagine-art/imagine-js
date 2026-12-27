@@ -61,3 +61,15 @@ it("keeps each accepted job separate when two status checks fail", async () => {
     { status: "rejected", reason: { generationId: "other" } },
   ]);
 });
+it("retains the same ID across a second interruption without submitting again", async () => {
+  const { calls } = mockFetch(accepted, fail(401, 1000, "expired key"),
+    ok({ id: "job-7", status: "processing" }), ok({ id: "job-7", status: "completed" }));
+  const sdk = client();
+  const first: unknown = await sdk.video.generate(params).catch((e: unknown) => e);
+  if (!(first instanceof AuthenticationError) || !first.generationId) throw new Error("Missing first handle");
+  const second: unknown = await sdk.generations.wait(first.generationId, { timeoutMs: 500 }).catch((e: unknown) => e);
+  if (!(second instanceof PollTimeoutError) || !second.generationId) throw new Error("Missing resumed handle");
+  expect(second.generationId).toBe(first.generationId);
+  expect((await sdk.generations.wait(second.generationId)).status).toBe("completed");
+  expect(calls.map(c => c.method)).toEqual(["POST", "GET", "GET", "GET"]);
+});

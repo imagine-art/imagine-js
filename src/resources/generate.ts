@@ -1,5 +1,4 @@
 import type { Imagine } from "../client.js";
-import { GenerationFailedError, ImagineError } from "../errors.js";
 import type { GenerateParams, Generation, WaitOptions } from "../types.js";
 
 class Generator {
@@ -16,18 +15,7 @@ class Generator {
   async generate(params: GenerateParams, options: WaitOptions = {}): Promise<Generation> {
     const submitted = await this.client.request<Generation>("POST", this.path, { body: params, signal: options.signal });
     if (options.wait === false) return submitted;
-    try {
-      return await this.client.generations.wait(submitted.id, {
-        ...options,
-        pollIntervalMs: options.pollIntervalMs ?? this.pollIntervalMs,
-      });
-    } catch (error) {
-      // Keep the original error class, cause and HTTP details. A caller owns its abort reason.
-      if (error instanceof ImagineError && !(error instanceof GenerationFailedError) && error !== options.signal?.reason) {
-        Object.assign(error, { generationId: submitted.id });
-      }
-      throw error;
-    }
+    return this.client.generations.wait(submitted.id, { ...options, pollIntervalMs: options.pollIntervalMs ?? this.pollIntervalMs });
   }
 }
 

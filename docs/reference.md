@@ -56,7 +56,8 @@ pending.status; // "pending"
 ### Resume after an interrupted status check
 
 If the server accepted a job and automatic polling stopped, the SDK exposes
-`generationId` on the polling error. Save that ID and check the same job once
+`generationId` on the polling error, including when a resumed wait also fails.
+Save that ID and check the same job once
 connectivity returns. Submitting again can spend credits twice.
 
 ```ts
