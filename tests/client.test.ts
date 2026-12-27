@@ -234,4 +234,35 @@ describe("Imagine client", () => {
     controller.abort(new Error("cancelled by caller"));
     await expect(promise).rejects.toThrow("cancelled by caller");
   });
+
+  it("throws an ImagineError when a successful response has an empty body", async () => {
+    const { calls } = mockFetch({ status: 200 });
+    const error = await client().files.delete("f1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ImagineError);
+    expect(error).toMatchObject({ status: 200, message: "Unexpected response to DELETE /assets/files/f1: no `data` in the body" });
+    expect(calls).toHaveLength(1); // not retried: the request reached the server
+  });
+
+  it("throws an ImagineError on a 204 No Content", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    await expect(client().files.delete("f1")).rejects.toMatchObject({ name: "ImagineError", status: 204 });
+  });
+
+  it("throws an ImagineError when a successful response has no data field", async () => {
+    mockFetch({ body: { status: "success" } });
+    const error = await client().models.cost().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ImagineError);
+    expect(error).toMatchObject({ status: 200, body: { status: "success" } });
+  });
+
+  it("throws an ImagineError when a list response's data is not an array", async () => {
+    mockFetch(ok({ id: "m1" }));
+    await expect(client().models.list()).rejects.toThrow("Unexpected response to GET /models: `data` is not a list");
+  });
+
+  it("still returns data that is null or empty", async () => {
+    mockFetch(ok(null), ok([]));
+    await expect(client().models.cost()).resolves.toBeNull();
+    await expect(client().models.list()).resolves.toEqual({ data: [], pagination: undefined });
+  });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InternalServerError } from "../src/index.js";
+import { ImagineError, InternalServerError } from "../src/index.js";
 import { client, fail, mockFetch, ok } from "./helpers.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -100,5 +100,15 @@ describe("listAll", () => {
     await expect(loop()).rejects.toThrow("stop");
     expect(seen).toEqual(["a"]);
     expect(calls).toHaveLength(1);
+  });
+
+  it("stops with an ImagineError, keeping the items already yielded, when a later page has no list", async () => {
+    mockFetch(page(["a", "b"], "c1"), { body: { status: "success" } });
+    const ids: string[] = [];
+    const error = await (async () => {
+      for await (const item of client().models.listAll()) ids.push(item.id);
+    })().catch((e: unknown) => e);
+    expect(ids).toEqual(["a", "b"]);
+    expect(error).toBeInstanceOf(ImagineError);
   });
 });
