@@ -117,6 +117,7 @@ export class Apps {
 
 /** Turns `{ handle or id: value }` into the run request's input list, using the App's declared inputs. */
 export function buildInputs(app: App, values: Record<string, unknown>): AppRunInput[] {
+  const seen = new Set<string>();
   return Object.entries(values).map(([key, value]) => {
     const byId = app.inputs.find((input) => input.id === key);
     const byHandle = app.inputs.filter((input) => input.handle === key);
@@ -126,6 +127,10 @@ export function buildInputs(app: App, values: Record<string, unknown>): AppRunIn
       const why = byHandle.length > 1 ? `several inputs use the handle "${key}"; key them by id instead` : `no input "${key}"`;
       throw new ImagineError(`App ${app.id} has ${why}. Its inputs: ${known}.`);
     }
+    if (seen.has(input.id)) {
+      throw new ImagineError(`App ${app.id} input ${input.id} was supplied more than once; use either its id or its handle.`);
+    }
+    seen.add(input.id);
     return { ...input, value };
   });
 }
