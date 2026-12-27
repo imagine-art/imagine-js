@@ -50,6 +50,12 @@ export class Imagine {
     this.baseURL = stripTrailingSlashes(options.baseURL ?? env("IMAGINE_BASE_URL") ?? DEFAULT_BASE_URL);
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxRetries = options.maxRetries ?? 2;
+    if (!Number.isSafeInteger(this.maxRetries) || this.maxRetries < 0) {
+      throw new ImagineError("maxRetries must be a non-negative safe integer.");
+    }
+    if (!(this.timeoutMs > 0) || (this.timeoutMs !== Infinity && !Number.isFinite(this.timeoutMs))) {
+      throw new ImagineError("timeoutMs must be a positive number or Infinity.");
+    }
 
     this.generations = new Generations(this);
     this.image = new Images(this);
