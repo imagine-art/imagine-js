@@ -62,6 +62,22 @@ describe("files.upload", () => {
     }
   });
 
+  it("reports missing or unreadable upload paths as SDK errors before making a request", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "imagine-"));
+    try {
+      const { fn } = mockFetch();
+      for (const path of [join(dir, "missing.png"), dir]) {
+        const error = await client().files.upload(path, { contentType: "image/png" }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ImagineError);
+        expect(error).toHaveProperty("cause");
+        expect((error as Error).message).toMatch(/Could not read the upload file/);
+      }
+      expect(fn).not.toHaveBeenCalled();
+    } finally {
+      await rm(dir, { recursive: true });
+    }
+  });
+
   it("rejects an oversized file path from its size, without reading it", async () => {
     const dir = await mkdtemp(join(tmpdir(), "imagine-"));
     const path = join(dir, "huge.mp4");

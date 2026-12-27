@@ -123,16 +123,21 @@ export class Files {
  */
 async function readWithinLimit(path: string): Promise<Uint8Array> {
   const { open } = await import("node:fs/promises");
-  const handle = await open(path, "r");
   try {
-    const { size } = await handle.stat();
-    // Only refuse early when the file is too big. Some paths, such as /dev/stdin or a
-    // named pipe, say their size is 0 before they are read, so an empty looking file is
-    // still read and checked afterwards by the caller, exactly as before this change.
-    if (size > MAX_BYTES) checkSize(size);
-    return await handle.readFile();
-  } finally {
-    await handle.close();
+    const handle = await open(path, "r");
+    try {
+      const { size } = await handle.stat();
+      // Only refuse early when the file is too big. Some paths, such as /dev/stdin or a
+      // named pipe, say their size is 0 before they are read, so an empty looking file is
+      // still read and checked afterwards by the caller, exactly as before this change.
+      if (size > MAX_BYTES) checkSize(size);
+      return await handle.readFile();
+    } finally {
+      await handle.close();
+    }
+  } catch (cause) {
+    if (cause instanceof ImagineError) throw cause;
+    throw new ImagineError("Could not read the upload file. Check that the path exists and is readable.", { cause });
   }
 }
 
