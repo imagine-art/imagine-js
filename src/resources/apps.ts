@@ -2,6 +2,7 @@ import type { Imagine } from "../client.js";
 import { GenerationFailedError, ImagineError } from "../errors.js";
 import { paginate } from "../paginate.js";
 import { follow, poll } from "../poll.js";
+import { requireSubmissionId } from "./submission.js";
 import type {
   App,
   AppOutput,
@@ -48,6 +49,11 @@ export class Apps {
       body: { app_id: appId, execution_count: options.executionCount ?? 1, inputs: list },
       signal: options.signal,
     });
+    if (!Array.isArray(started)) throw new ImagineError("Invalid App run submission response: `data` must be an array of runs.");
+    if (started.length === 0 && (options.executionCount ?? 1) > 0) {
+      throw new ImagineError("Invalid App run submission response: `data` must contain runs for a positive execution count.");
+    }
+    for (const run of started) requireSubmissionId(run, "task_id", "App run");
     const runs = started.map(withUrls);
     if (options.wait === false) return runs;
     return this.waitAll(runs, options);

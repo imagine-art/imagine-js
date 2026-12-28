@@ -2,6 +2,7 @@ import type { Imagine } from "../client.js";
 import { ConnectionError, ImagineError, InternalServerError } from "../errors.js";
 import { paginate } from "../paginate.js";
 import { linkSignal, poll, Retry } from "../poll.js";
+import { requireSubmissionId, requireUploadUrl } from "./submission.js";
 import type { FileSummary, ListParams, Page, RequestOptions, UploadedFile, UploadOptions } from "../types.js";
 
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -40,12 +41,14 @@ export class Files {
       "/assets/files/uploads",
       { body: { content_type: contentType, content_length: size }, signal: options.signal },
     );
+    const id = requireSubmissionId(created, "id", "file upload initialization", true);
+    const uploadUrl = requireUploadUrl(created);
     // A signed storage URL: it must not get the API key.
     const timeoutMs = this.client.timeoutMs + Math.ceil((size / (1024 * 1024)) * MS_PER_MB);
     const timeout = linkSignal(timeoutMs, options.signal);
     let put: Response;
     try {
-      put = await fetch(created.upload_url, {
+      put = await fetch(uploadUrl, {
         method: "PUT",
         headers: { "Content-Type": contentType },
         body: body as NonNullable<RequestInit["body"]>,
@@ -63,14 +66,14 @@ export class Files {
     }
     if (!put.ok) throw new ImagineError(`Uploading the file failed: HTTP ${put.status}`, { status: put.status });
 
-    const url = ASSET_URL + created.id;
+    const url = ASSET_URL + id;
     if (options.wait === false) {
-      return { id: created.id, url, status: "pending", ...(created.type ? { type: created.type } : {}) };
+      return { id, url, status: "pending", ...(created.type ? { type: created.type } : {}) };
     }
     const done = await poll(
       async (signal) => {
         try {
-          return await this.status(created.id, { signal });
+          return await this.status(id, { signal });
         } catch (error) {
           // The status endpoint can answer 500 for a moment while the file is processed.
           if (error instanceof InternalServerError) throw Retry;
@@ -78,9 +81,9 @@ export class Files {
         }
       },
       (f) => f.status !== "pending",
-      { intervalMs: 2000, timeoutMs: options.timeoutMs ?? 120_000, what: `File ${created.id}`, signal: options.signal },
+      { intervalMs: 2000, timeoutMs: options.timeoutMs ?? 120_000, what: `File ${id}`, signal: options.signal },
     );
-    if (done.status === "error") throw new ImagineError(`File ${created.id} could not be processed`, { body: done });
+    if (done.status === "error") throw new ImagineError(`File ${id} could not be processed`, { body: done });
     return done;
   }
 

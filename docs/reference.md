@@ -190,6 +190,8 @@ try {
 - Each HTTP request times out after `timeoutMs` (default 60 s). Polling has its own `timeoutMs` (default 10 minutes), which also covers status checks that stall or are being retried.
 - Pass an `AbortSignal` as `signal` to any method to cancel it, including while it polls.
 
+If a successful generation, App run or upload initialization reply lacks a usable ID or upload URL, the SDK throws `ImagineError` before polling or sending file bytes. The submission may already have been accepted; check recent jobs before repeating a potentially billable request.
+
 ## Not in v1 yet
 
 - **Balance and usage.** The API's `/usage/*` endpoints don't accept API keys yet. They'll be added once they do; until then, see your balance and usage on the [ImagineArt platform](https://platform.imagine.art/?ref=github-imagine-js).
