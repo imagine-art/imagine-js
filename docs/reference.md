@@ -44,6 +44,7 @@ Options, as the second argument:
 | Option | Default | |
 |---|---|---|
 | `wait` | `true` | `false` returns the pending generation at once; check it later with `imagine.generations.get(id)` or `.wait(id)` |
+| `validate` | `false` | Check the job before submission with `true` or a saved model definition |
 | `pollIntervalMs` | 3000 for images, 5000 for video | Time between status checks |
 | `timeoutMs` | 600 000 (10 min) | Give up polling with `PollTimeoutError` |
 | `signal` | | An `AbortSignal` that stops the request and the polling |
@@ -52,6 +53,31 @@ Options, as the second argument:
 const pending = await imagine.image.generate({ model: "z-image-turbo", input: { prompt: "a fox" } }, { wait: false });
 pending.status; // "pending"
 ```
+
+### Validate inputs before generating
+
+Use `image.validate(job)` or `video.validate(job)` to check a form without starting a generation.
+The SDK reads the model catalog up to the first matching model. It checks the endpoint, required fields,
+input names, known value types, allowed choices and numeric and length limits. It counts Unicode code
+points in strings and items in arrays. The service still makes the final decision.
+
+```ts
+const job = { model: "z-image-turbo", input: { prompt: "A red paper boat" } };
+const result = await imagine.image.validate(job);
+if (!result.valid) {
+  for (const issue of result.issues) console.log(issue.field, issue.code, issue.message);
+}
+```
+
+Pass `{ model }` as the second argument to use a definition from `models.list()` or `models.listAll()` without a
+catalog request. For a check without a client or API key, import `validateModelInput` and call
+`validateModelInput(model, job.input)`. This checks the input fields only. A missing model or an
+incorrect endpoint gives a result with `valid: false` and `field: null`. Network errors and cancellation
+still reject the promise.
+
+To check and submit in one call, use `imagine.image.generate(job, { validate: true })` or pass a saved
+definition with `{ validate: model }`. This checks the same JSON the SDK will send. An invalid job throws
+`InputValidationError` with an `issues` array before any generation request. Validation is off by default.
 
 ## Generations
 
@@ -164,6 +190,7 @@ Every error is an `ImagineError` with `status` (HTTP), `code` (ImagineArt's erro
 | `ConnectionError` | No response: a network failure, or `timeoutMs` passed |
 | `GenerationFailedError` | A generation or App run ended as failed; the final status is in `result` |
 | `PollTimeoutError` | Polling gave up; the job may still finish |
+| `InputValidationError` | An opt-in generation check failed before submission. See `issues` for the field errors. |
 | `ImagineError` | Anything else, such as 400 (invalid input), 404, 410 (model disabled), 422 or 451 (prompt rejected) |
 
 ```ts
