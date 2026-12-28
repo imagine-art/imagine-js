@@ -73,6 +73,13 @@ export interface Generation {
   [key: string]: unknown;
 }
 
+export interface GenerationPollOptions extends PollOptions {
+  /** Called on the first observed status and each change, including completion or failure. */
+  onProgress?: ((status: GenerationStatus, id: string) => void) | undefined;
+}
+
+export type GenerateOptions = WaitOptions & GenerationPollOptions;
+
 export interface GenerateParams {
   /** A model ID from `imagine.models.list()`, such as "imagineart-2.0". */
   model: string;

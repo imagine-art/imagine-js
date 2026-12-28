@@ -1,5 +1,6 @@
+import { progressReporter } from "./generations.js";
 import type { Imagine } from "../client.js";
-import type { GenerateParams, Generation, WaitOptions } from "../types.js";
+import type { GenerateParams, Generation, GenerateOptions } from "../types.js";
 
 class Generator {
   constructor(
@@ -12,10 +13,12 @@ class Generator {
    * Starts a generation. By default waits until it completes and returns it with its outputs;
    * pass `{ wait: false }` to get the pending generation back at once.
    */
-  async generate(params: GenerateParams, options: WaitOptions = {}): Promise<Generation> {
+  async generate(params: GenerateParams, options: GenerateOptions = {}): Promise<Generation> {
     const submitted = await this.client.request<Generation>("POST", this.path, { body: params, signal: options.signal });
+    const onProgress = progressReporter(options.onProgress);
+    onProgress(submitted.status, submitted.id);
     if (options.wait === false) return submitted;
-    return this.client.generations.wait(submitted.id, { ...options, pollIntervalMs: options.pollIntervalMs ?? this.pollIntervalMs });
+    return this.client.generations.wait(submitted.id, { ...options, onProgress, pollIntervalMs: options.pollIntervalMs ?? this.pollIntervalMs });
   }
 }
 
