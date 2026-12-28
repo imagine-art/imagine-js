@@ -37,7 +37,7 @@ const video = await imagine.video.generate({
 video.videos; // [{ url: "https://..." }]
 ```
 
-Each model takes its own `input` fields; `imagine.models.list({ limit: 100 })` returns them. Output URLs are signed and valid for 166 hours, so download what you want to keep.
+Each model takes its own `input` fields; `imagine.models.list({ limit: 100 })` returns them. Output URLs are signed and valid for 166 hours, so [save what you want to keep](#saving-outputs).
 
 Options, as the second argument:
 
@@ -67,6 +67,21 @@ for await (const g of imagine.generations.listAll({ model: "z-image-turbo", stat
   console.log(g.id, g.model, g.credits, g.created_at);
 }
 ```
+
+### Saving outputs
+
+`download` saves every image and video of a completed generation in a folder (Node.js only). The folder is created if needed.
+
+```ts
+const files = await imagine.generations.download(video, "./videos");
+files; // [{ path: "videos/<id>.mp4", url: "https://...", contentType: "video/mp4", size: 8123456 }]
+```
+
+- Files are named after the generation's id, with `-1`, `-2` ... added when there are several. Downloading again replaces them.
+- Files are streamed to disk, so a large video doesn't fill memory. A file gets its name once it is complete. If one of several fails, the ones before it stay.
+- Dropped connections, 429 and 5xx are retried up to `maxRetries` times, from the start of the file. `timeoutMs` is how long a download may go without receiving anything, not how long it may take.
+- Pass `{ signal }` to cancel.
+- Your API key is not sent to the output URL.
 
 ### Listing everything
 
@@ -138,6 +153,8 @@ const status = await imagine.apps.status(started.task_id);   // check once
 const finished = await imagine.apps.wait(started.task_id);   // poll until it ends
 const history = await imagine.apps.results(app.id, { limit: 10 });
 ```
+
+`imagine.apps.download(run, "./results")` saves a completed run's outputs, named after its `task_id`. It works like [`generations.download`](#saving-outputs).
 
 ## Models and prices
 

@@ -1,4 +1,5 @@
 import type { Imagine } from "../client.js";
+import { downloadAll } from "../download.js";
 import { GenerationFailedError, ImagineError } from "../errors.js";
 import { paginate } from "../paginate.js";
 import { follow, poll } from "../poll.js";
@@ -7,6 +8,7 @@ import type {
   AppOutput,
   AppRun,
   AppRunInput,
+  DownloadedFile,
   ListAppsParams,
   Page,
   PollOptions,
@@ -107,6 +109,15 @@ export class Apps {
     );
     if (run.status === "failed") throw new GenerationFailedError(`App run ${taskId} failed`, run);
     return run;
+  }
+
+  /**
+   * Saves every output of a completed App run in `dir`, which is created if needed (Node.js only).
+   * Files are named after the run's `task_id`. A file only appears under its name once it is complete.
+   */
+  async download(run: AppRun, dir: string, options: RequestOptions = {}): Promise<DownloadedFile[]> {
+    if (run.urls.length === 0) throw new ImagineError(`App run ${run.task_id} is ${run.status} and has no outputs to download.`);
+    return downloadAll(this.client, run.task_id, run.urls, dir, options);
   }
 
   /** Past runs of an App. */
