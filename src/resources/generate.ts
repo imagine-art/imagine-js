@@ -1,5 +1,6 @@
+import { estimate } from "../estimate.js";
 import type { Imagine } from "../client.js";
-import type { GenerateParams, Generation, WaitOptions } from "../types.js";
+import type { GenerateParams, Generation, RequestOptions, WaitOptions } from "../types.js";
 
 class Generator {
   constructor(
@@ -7,6 +8,12 @@ class Generator {
     private readonly path: string,
     private readonly pollIntervalMs: number,
   ) {}
+
+  /** Estimate credits at current prices without submitting a generation. */
+  async estimateCost(params: GenerateParams, options: RequestOptions = {}): Promise<number> {
+    const prices = await this.client.models.cost(options);
+    return estimate(prices?.[this.path.slice(1)]?.[params.model], params);
+  }
 
   /**
    * Starts a generation. By default waits until it completes and returns it with its outputs;
