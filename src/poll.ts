@@ -62,7 +62,7 @@ export async function poll<T>(
   }
 }
 
-const MAX_TIMER_MS = 2 ** 31 - 1;
+export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * An AbortSignal that fires on the caller's signal or after `ms`. Call `done()` once the work ends.

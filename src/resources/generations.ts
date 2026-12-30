@@ -1,8 +1,9 @@
 import type { Imagine } from "../client.js";
-import { GenerationFailedError } from "../errors.js";
+import { downloadAll } from "../download.js";
+import { GenerationFailedError, ImagineError } from "../errors.js";
 import { paginate } from "../paginate.js";
 import { poll } from "../poll.js";
-import type { Generation, ListGenerationsParams, Page, PollOptions, RequestOptions } from "../types.js";
+import type { DownloadedFile, Generation, ListGenerationsParams, Page, PollOptions, RequestOptions } from "../types.js";
 
 const TEN_MINUTES = 10 * 60_000;
 
@@ -41,5 +42,17 @@ export class Generations {
     );
     if (generation.status === "failed") throw new GenerationFailedError(`Generation ${id} failed`, generation);
     return generation;
+  }
+
+  /**
+   * Saves every image and video of a completed generation in `dir`, which is created if needed (Node.js only).
+   * Files are named after the generation's id. A file only appears under its name once it is complete.
+   */
+  async download(generation: Generation, dir: string, options: RequestOptions = {}): Promise<DownloadedFile[]> {
+    const urls = [...(generation.images ?? []), ...(generation.videos ?? [])].map((output) => output.url);
+    if (urls.length === 0) {
+      throw new ImagineError(`Generation ${generation.id} is ${generation.status} and has no outputs to download.`);
+    }
+    return downloadAll(this.client, generation.id, urls, dir, options);
   }
 }

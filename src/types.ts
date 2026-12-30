@@ -89,6 +89,18 @@ export interface ListGenerationsParams extends ListParams {
   status?: GenerationStatus | undefined;
 }
 
+/** A file saved by `generations.download()` or `apps.download()`. */
+export interface DownloadedFile {
+  /** Where it was saved: the folder you passed, plus the file's name. */
+  path: string;
+  /** The output URL it came from. */
+  url: string;
+  /** The type the server gave it, such as "video/mp4". */
+  contentType: string | undefined;
+  /** Its size in bytes. */
+  size: number;
+}
+
 // Files
 
 export type FileStatus = "pending" | "finished" | "error";

@@ -174,7 +174,8 @@ function toError(response: Response, body: unknown): ImagineError {
   }
 }
 
-function parseRetryAfter(value: string | null): number | undefined {
+/** @internal */
+export function parseRetryAfter(value: string | null): number | undefined {
   if (value === null || value.trim() === "") return undefined;
   const seconds = Number(value);
   if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
@@ -182,8 +183,8 @@ function parseRetryAfter(value: string | null): number | undefined {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
-/** 0.5 s, 1 s, 2 s ... up to 8 s, with ±25% jitter. */
-function backoff(attempt: number): number {
+/** @internal 0.5 s, 1 s, 2 s ... up to 8 s, with ±25% jitter. */
+export function backoff(attempt: number): number {
   return Math.min(8000, 500 * 2 ** attempt) * (0.75 + Math.random() * 0.5);
 }
 

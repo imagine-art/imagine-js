@@ -165,7 +165,12 @@ No. Keep your key on the server and never ship it in browser or mobile code. The
 <details>
 <summary><b>How long do the output URLs work?</b></summary>
 
-166 hours, so download what you want to keep.
+166 hours. Save what you want to keep:
+
+```ts
+const [file] = await imagine.generations.download(video, "./videos");
+console.log(file?.path);
+```
 
 </details>
 
