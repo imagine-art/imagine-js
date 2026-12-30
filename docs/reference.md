@@ -151,6 +151,18 @@ const prices = await imagine.models.cost();
 
 Prices are in credits; one credit is $0.003.
 
+### Estimate a generation before submitting it
+
+```ts
+const job = { model: "z-image-turbo", input: { prompt: "A lighthouse" } };
+const credits = await imagine.image.estimateCost(job);
+console.log("Estimated credits:", credits);
+```
+
+`video.estimateCost(job)` works the same way. Each call reads the current price table with `GET /cost`. The prompt and media stay local. No generation is submitted. Pass `{ signal }` as the second argument to cancel the lookup.
+
+The estimate uses the model's base price, published multipliers and defaults, including numeric duration in seconds. It does not validate the full job or lock in a price. Missing prices, unsupported formulas and factors that need media inspection throw `ImagineError` instead of returning a partial price.
+
 ## Errors
 
 Every error is an `ImagineError` with `status` (HTTP), `code` (ImagineArt's error code), `message` and the response `body`.
