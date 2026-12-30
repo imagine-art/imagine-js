@@ -132,6 +132,12 @@ describe("files.upload", () => {
     }
   });
 
+  it("refuses an empty zero-size-reported device without making a request", { skip: process.platform === "win32" }, async () => {
+    const { fn } = mockFetch();
+    await expect(client().files.upload("/dev/null", { contentType: "image/png" })).rejects.toThrow(/0 bytes/);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
   it("does not take an inherited property for a file type", async () => {
     const { fn } = mockFetch();
     await expect(client().files.upload("/clips/take.constructor")).rejects.toThrow(/contentType/);

@@ -1,3 +1,4 @@
+import type { FileHandle } from "node:fs/promises";
 import type { Imagine } from "../client.js";
 import { ConnectionError, ImagineError, InternalServerError } from "../errors.js";
 import { paginate } from "../paginate.js";
@@ -32,9 +33,10 @@ export class Files {
     // If we cannot tell the type, we fail fast and never read the file at all.
     const contentType = options.contentType ?? guessContentType(file);
     if (!contentType) throw new ImagineError("Pass `contentType`, such as image/png: it could not be guessed from the file.");
-    const body = typeof file === "string" ? await readWithinLimit(file) : file;
+    const body = typeof file === "string" ? await readWithinLimit(file, options.signal) : file;
     const size = body instanceof Uint8Array ? body.byteLength : body.size;
     checkSize(size);
+    options.signal?.throwIfAborted();
 
     const created = await this.client.request<{ id: string; type?: string; upload_url: string }>(
       "POST",
@@ -114,34 +116,122 @@ export class Files {
   }
 }
 
-/**
- * Reads a file from disk, but checks its size before reading it.
- *
- * Why this is needed. The old code read the whole file into memory and only then
- * checked the 100 MB limit. A big video was loaded into memory just to be refused,
- * and a file over 2 GB crashed with a raw Node error instead of a clear SDK error.
- *
- * What it does. It opens the file once, asks that open file for its size, and stops
- * with a clear error if the file is too big. Only a file within the limit is read.
- * Using the same open file for both steps means the size we check is the file we read.
- */
-async function readWithinLimit(path: string): Promise<Uint8Array> {
+/** Checks a path's reported size, then bounds reads from sources whose size is unknown. */
+async function readWithinLimit(path: string, signal?: AbortSignal): Promise<Uint8Array> {
+  signal?.throwIfAborted();
   const { open } = await import("node:fs/promises");
-  const handle = await open(path, "r");
+  signal?.throwIfAborted();
+  const opening = open(path, "r");
+  let handle: FileHandle;
   try {
-    const { size } = await handle.stat();
-    // Only refuse early when the file is too big. Some paths, such as /dev/stdin or a
-    // named pipe, say their size is 0 before they are read, so an empty looking file is
-    // still read and checked afterwards by the caller, exactly as before this change.
-    if (size > MAX_BYTES) checkSize(size);
-    return await handle.readFile();
+    handle = await abortable(opening, signal);
+  } catch (error) {
+    // An open already in progress may return a handle after cancellation.
+    if (signal?.aborted) void opening.then((opened) => opened.close()).catch(() => {});
+    throw error;
+  }
+  let pending: Promise<unknown> | undefined;
+  let failed = false;
+  const complete = async <T>(operation: Promise<T>): Promise<T> => {
+    pending = operation;
+    const value = await abortable(operation, signal);
+    pending = undefined;
+    return value;
+  };
+  try {
+    signal?.throwIfAborted();
+    const info = await complete(handle.stat());
+    signal?.throwIfAborted();
+    // A zero-size-reported path may still produce bytes, such as /dev/stdin or /proc files.
+    if (info.size > MAX_BYTES) checkSize(info.size);
+    if (info.isFile() && info.size > 0) {
+      const bytes = await complete(handle.readFile({ signal }));
+      signal?.throwIfAborted();
+      return bytes;
+    }
+    return await readUnknownSize(
+      async (buffer) => (await complete(handle.read(buffer, 0, buffer.length, null))).bytesRead,
+      MAX_BYTES,
+      signal,
+    );
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    await handle.close();
+    if (pending && signal?.aborted) {
+      // The OS read may not be interruptible. Keep the handle owned until it settles.
+      void pending.finally(() => handle.close()).catch(() => {});
+    } else {
+      try {
+        await handle.close();
+      } catch (error) {
+        if (!failed) {
+          signal?.throwIfAborted();
+          throw error;
+        }
+      }
+    }
   }
 }
 
-function checkSize(size: number): void {
-  if (size < 1 || size > MAX_BYTES) throw new ImagineError(`Files must be 1 byte to 100 MB; this one is ${size} bytes.`);
+/** @internal Reads one chunk at a time, probing one byte past the limit before accepting EOF. */
+export async function readUnknownSize(
+  read: (buffer: Buffer) => Promise<number>,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for (;;) {
+    signal?.throwIfAborted();
+    const buffer = Buffer.allocUnsafe(Math.min(64 * 1024, maxBytes + 1 - size));
+    let filled = 0;
+    while (filled < buffer.length) {
+      signal?.throwIfAborted();
+      const bytesRead = await read(buffer.subarray(filled));
+      signal?.throwIfAborted();
+      if (bytesRead === 0) {
+        size += filled;
+        checkSize(size, maxBytes);
+        if (filled > 0) chunks.push(buffer.subarray(0, filled));
+        return Buffer.concat(chunks, size);
+      }
+      filled += bytesRead;
+    }
+    size += filled;
+    if (size > maxBytes) checkSize(size, maxBytes);
+    chunks.push(buffer);
+  }
+}
+
+/** Rejects promptly on cancellation while the operation remains observed by its owner. */
+function abortable<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return operation;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener("abort", onAbort);
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
+    operation.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
+function checkSize(size: number, maxBytes = MAX_BYTES): void {
+  if (size < 1 || size > maxBytes) {
+    const limit = maxBytes === MAX_BYTES ? "100 MB" : `${maxBytes} bytes`;
+    throw new ImagineError(`Files must be 1 byte to ${limit}; this one is ${size} bytes.`);
+  }
 }
 
 /** Guesses the file type from a path's extension, or uses the type a Blob already carries. */

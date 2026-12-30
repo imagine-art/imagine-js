@@ -102,6 +102,8 @@ const edited = await imagine.image.generate({
 
 `upload` waits until the file is processed, usually 10 to 30 seconds. Pass `{ wait: false }` to return as soon as the bytes are sent, then check with `files.status(id)`.
 
+Paths that report no size, such as some pipes and system files, are read in bounded chunks and checked against the same 100 MB limit. This limits uploaded content, not total process memory: chunk storage, final assembly, and HTTP handling can require additional memory. An aborted or failed local read does not start the upload request. Cancellation can reject the upload while a filesystem operation is still in flight; Node.js does not guarantee that a blocked read is interrupted. The SDK attempts to close its file handle after that operation settles, which may require the source to produce data or reach EOF.
+
 ```ts
 await imagine.files.status(file.id);     // { id, status: "pending" | "finished" | "error", url, metadata }
 await imagine.files.list({ limit: 20 }); // your uploads, newest first
