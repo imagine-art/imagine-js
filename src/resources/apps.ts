@@ -50,7 +50,25 @@ export class Apps {
     });
     const runs = started.map(withUrls);
     if (options.wait === false) return runs;
-    return this.waitAll(runs, options);
+    const acceptedTaskIds = Object.freeze(runs.map((run) => run.task_id));
+    try {
+      return await this.waitAll(runs, options);
+    } catch (error) {
+      // Caller-owned abort reasons must keep their identity and remain untouched.
+      if (error !== options.signal?.reason) {
+        try {
+          if (error instanceof ImagineError) {
+            const existing = Object.getOwnPropertyDescriptor(error, "acceptedTaskIds");
+            if (existing?.configurable || (!existing && Object.isExtensible(error))) {
+              Object.defineProperty(error, "acceptedTaskIds", { value: acceptedTaskIds, enumerable: true, configurable: true });
+            }
+          }
+        } catch {
+          // Recovery metadata must never replace the original polling error.
+        }
+      }
+      throw error;
+    }
   }
 
   /**

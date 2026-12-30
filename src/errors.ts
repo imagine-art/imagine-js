@@ -6,6 +6,8 @@ export class ImagineError extends Error {
   readonly code: number | undefined;
   /** The parsed response body, when there was one. */
   readonly body: unknown;
+  /** App task IDs accepted before automatic polling failed. Resume with apps.wait(id). */
+  declare readonly acceptedTaskIds?: readonly string[];
 
   constructor(
     message: string,

@@ -139,6 +139,29 @@ const finished = await imagine.apps.wait(started.task_id);   // poll until it en
 const history = await imagine.apps.results(app.id, { limit: 10 });
 ```
 
+If `apps.run()` receives task IDs and then automatic polling fails, SDK errors expose
+`acceptedTaskIds` in submission order, including runs that already completed. Stopping
+local polling does not cancel the remote runs. Once the failure is resolved, use
+`apps.status(id)` or `apps.wait(id)` to check the existing tasks. Resubmitting may
+create duplicate executions and spend credits again.
+
+```ts
+import { ImagineError } from "@imagineartofficial/sdk";
+
+try {
+  await imagine.apps.run(app.id, { prompt }, { executionCount: 2 });
+} catch (error) {
+  if (error instanceof ImagineError && error.acceptedTaskIds) {
+    console.error("Accepted App task IDs to resume:", error.acceptedTaskIds);
+    // Save these IDs; after restoring access, call imagine.apps.status(id) or imagine.apps.wait(id).
+  }
+  throw error;
+}
+```
+
+No IDs are available if submission fails before the SDK receives accepted tasks.
+Caller-provided abort reasons are rethrown unchanged, so they may not carry IDs.
+
 ## Models and prices
 
 ```ts
