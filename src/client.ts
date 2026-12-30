@@ -72,6 +72,10 @@ export class Imagine {
   /** @internal Like `request`, for list endpoints. */
   async requestPage<T>(path: string, query: Query, options: RequestOptions = {}): Promise<Page<T>> {
     const envelope = await this.requestEnvelope<T[]>("GET", path, { query, ...options });
+    // listAll() loops over `data`: anything but an array would throw "data is not iterable" there.
+    if (!Array.isArray(envelope.data)) {
+      throw new ImagineError(`Unexpected response to GET ${path}: \`data\` is not a list`, { body: envelope });
+    }
     return { data: envelope.data, pagination: envelope.pagination };
   }
 
@@ -140,7 +144,17 @@ export class Imagine {
       }
       timeout.done();
 
-      if (response.ok) return parsed as Envelope<T>;
+      if (response.ok) {
+        // A 2xx with an empty body (such as a 204) or without `data` would otherwise reach the caller as
+        // a TypeError ("Cannot read properties of undefined") instead of an ImagineError.
+        if (!hasData(parsed)) {
+          throw new ImagineError(`Unexpected response to ${method} ${path}: no \`data\` in the body`, {
+            status: response.status,
+            body: parsed,
+          });
+        }
+        return parsed as Envelope<T>;
+      }
 
       const error = toError(response, parsed);
       const retryable = response.status === 429 || (response.status >= 500 && idempotent);
@@ -152,6 +166,11 @@ export class Imagine {
       throw error;
     }
   }
+}
+
+/** True when a response body is an object with a `data` field, as every successful API reply is. */
+function hasData(body: unknown): body is { data: unknown } {
+  return typeof body === "object" && body !== null && "data" in body;
 }
 
 function toError(response: Response, body: unknown): ImagineError {
