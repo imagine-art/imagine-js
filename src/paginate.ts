@@ -1,3 +1,4 @@
+import { ImagineError } from "./errors.js";
 import type { ListParams, Page, RequestOptions } from "./types.js";
 
 /**
@@ -10,6 +11,8 @@ export async function* paginate<T, P extends ListParams>(
   options: RequestOptions,
 ): AsyncGenerator<T, void, undefined> {
   let next = params;
+  const seenCursors = new Set<string>();
+  if (params.cursor) seenCursors.add(params.cursor);
   for (;;) {
     const { data, pagination } = await list(next, options);
     for (const item of data) {
@@ -17,6 +20,12 @@ export async function* paginate<T, P extends ListParams>(
       yield item;
     }
     if (!pagination?.has_more || !pagination.next_cursor) return;
+    if (seenCursors.has(pagination.next_cursor)) {
+      throw new ImagineError(
+        "Pagination stopped because the API returned a repeated cursor. Continuing would request the same page forever.",
+      );
+    }
+    seenCursors.add(pagination.next_cursor);
     next = { ...params, cursor: pagination.next_cursor };
   }
 }
