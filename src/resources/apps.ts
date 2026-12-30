@@ -1,7 +1,7 @@
 import type { Imagine } from "../client.js";
 import { GenerationFailedError, ImagineError } from "../errors.js";
 import { paginate } from "../paginate.js";
-import { follow, poll } from "../poll.js";
+import { follow, poll, validatePollOptions } from "../poll.js";
 import type {
   App,
   AppOutput,
@@ -43,6 +43,7 @@ export class Apps {
     inputs: Record<string, unknown> | AppRunInput[],
     options: RunAppOptions = {},
   ): Promise<AppRun[]> {
+    if (options.wait !== false) validatePollOptions(options);
     const list = Array.isArray(inputs) ? inputs : buildInputs(await this.get(appId, options), inputs);
     const started = await this.client.request<Omit<AppRun, "urls">[]>("POST", "/flow/app/run", {
       body: { app_id: appId, execution_count: options.executionCount ?? 1, inputs: list },

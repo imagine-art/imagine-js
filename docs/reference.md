@@ -48,6 +48,11 @@ Options, as the second argument:
 | `timeoutMs` | 600 000 (10 min) | Give up polling with `PollTimeoutError` |
 | `signal` | | An `AbortSignal` that stops the request and the polling |
 
+Polling settings are checked before starting a generation, App run or upload, and before a direct
+wait requests status. `pollIntervalMs` must be finite and between 0 and 2^31 - 1 milliseconds;
+`timeoutMs` must be non-negative or `Infinity`. Invalid values throw `ImagineError` before any
+request. With `wait: false`, these unused polling settings are ignored.
+
 ```ts
 const pending = await imagine.image.generate({ model: "z-image-turbo", input: { prompt: "a fox" } }, { wait: false });
 pending.status; // "pending"
