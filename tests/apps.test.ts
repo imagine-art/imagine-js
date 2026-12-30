@@ -123,6 +123,13 @@ describe("apps", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("rejects a map that assigns one input by both its id and handle before running", async () => {
+    const { calls } = mockFetch(ok(app));
+    await expect(client().apps.run("app_1", { imageUrl: "https://example.com/a.png", in_1: "https://example.com/b.png" }))
+      .rejects.toThrow(/input in_1 was supplied more than once/);
+    expect(calls).toHaveLength(1);
+  });
+
   it("sends a ready-made input array without fetching the App", async () => {
     const inputs = [{ ...app.inputs[0]!, value: "https://x" }];
     const { calls } = mockFetch(ok([pendingRun]));
