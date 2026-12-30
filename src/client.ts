@@ -146,6 +146,9 @@ export class Imagine {
       const retryable = response.status === 429 || (response.status >= 500 && idempotent);
       if (retryable && canRetry) {
         const wait = error instanceof RateLimitError && error.retryAfterMs !== undefined ? error.retryAfterMs : backoff(attempt);
+        // A Retry-After beyond the JavaScript timer range would otherwise fire after 1 ms.
+        // Give the caller the rate-limit error and its requested delay instead of retrying early.
+        if (!Number.isFinite(wait) || wait > 2 ** 31 - 1) throw error;
         await sleep(wait, init.signal);
         continue;
       }
