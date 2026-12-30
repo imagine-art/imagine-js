@@ -103,7 +103,7 @@ const edited = await imagine.image.generate({
 `upload` waits until the file is processed, usually 10 to 30 seconds. Pass `{ wait: false }` to return as soon as the bytes are sent, then check with `files.status(id)`.
 
 ```ts
-await imagine.files.status(file.id);     // { id, status: "pending" | "finished" | "error", url, metadata }
+await imagine.files.status(file.id);     // { id, status: "pending" | "processing" | "finished" | "error", url, metadata }
 await imagine.files.list({ limit: 20 }); // your uploads, newest first
 await imagine.files.delete(file.id);     // the URL stops working
 ```
