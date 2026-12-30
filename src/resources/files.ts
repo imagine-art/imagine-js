@@ -1,7 +1,7 @@
 import type { Imagine } from "../client.js";
 import { ConnectionError, ImagineError, InternalServerError } from "../errors.js";
 import { paginate } from "../paginate.js";
-import { linkSignal, poll, Retry } from "../poll.js";
+import { linkSignal, poll, Retry, validatePollOptions } from "../poll.js";
 import { parseSecureURL } from "../secure-url.js";
 import type { FileSummary, ListParams, Page, RequestOptions, UploadedFile, UploadOptions } from "../types.js";
 
@@ -28,6 +28,7 @@ export class Files {
    * By default waits until the file is processed, which usually takes 10 to 30 seconds.
    */
   async upload(file: Uint8Array | Blob | string, options: UploadOptions = {}): Promise<UploadedFile> {
+    if (options.wait !== false) validatePollOptions({ timeoutMs: options.timeoutMs });
     // Work out the file type first, before touching the disk.
     // If we cannot tell the type, we fail fast and never read the file at all.
     const contentType = options.contentType ?? guessContentType(file);

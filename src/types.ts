@@ -21,14 +21,14 @@ export interface RequestOptions {
 }
 
 export interface PollOptions extends RequestOptions {
-  /** Time between status checks, in milliseconds. */
+  /** Time between status checks: a finite number from 0 to 2^31 - 1 milliseconds. */
   pollIntervalMs?: number | undefined;
-  /** Stop polling after this long, in milliseconds. Defaults to 10 minutes. */
+  /** Stop polling after this many milliseconds (non-negative, or Infinity). Defaults to 10 minutes. */
   timeoutMs?: number | undefined;
 }
 
 export interface WaitOptions extends PollOptions {
-  /** Wait until the job finishes (default), or return as soon as it is submitted. */
+  /** Wait until the job finishes (default), or return as soon as it is submitted. Polling settings are ignored when false. */
   wait?: boolean | undefined;
 }
 
@@ -108,7 +108,7 @@ export interface UploadOptions extends RequestOptions {
   contentType?: string | undefined;
   /** Wait until the file is processed and its URL works (default). */
   wait?: boolean | undefined;
-  /** Stop waiting for processing after this long, in milliseconds. Defaults to 2 minutes. */
+  /** Stop waiting for processing after this many milliseconds (non-negative, or Infinity). Defaults to 2 minutes; ignored with wait: false. */
   timeoutMs?: number | undefined;
 }
 

@@ -1,4 +1,5 @@
-import { PollTimeoutError } from "./errors.js";
+import { ImagineError, PollTimeoutError } from "./errors.js";
+import type { PollOptions } from "./types.js";
 
 /** Resolves after `ms`, or rejects with the signal's reason when it aborts. */
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -32,6 +33,7 @@ export async function poll<T>(
   isDone: (value: T) => boolean,
   options: { intervalMs: number; timeoutMs: number; what: string; signal?: AbortSignal | undefined },
 ): Promise<T> {
+  validatePollOptions({ pollIntervalMs: options.intervalMs, timeoutMs: options.timeoutMs });
   const timedOut = () =>
     new PollTimeoutError(`${options.what} did not finish within ${Math.round(options.timeoutMs / 1000)} s`);
   const deadline = Date.now() + options.timeoutMs;
@@ -63,6 +65,19 @@ export async function poll<T>(
 }
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** Check per-call polling settings before submitting work, and before starting a direct wait. */
+export function validatePollOptions(options: Pick<PollOptions, "pollIntervalMs" | "timeoutMs">): void {
+  const { pollIntervalMs, timeoutMs } = options;
+  if (pollIntervalMs !== undefined &&
+      (!Number.isFinite(pollIntervalMs) || pollIntervalMs < 0 || pollIntervalMs > MAX_TIMER_MS)) {
+    throw new ImagineError(`pollIntervalMs must be a finite number between 0 and ${MAX_TIMER_MS} ms.`);
+  }
+  if (timeoutMs !== undefined &&
+      ((timeoutMs !== Infinity && !Number.isFinite(timeoutMs)) || timeoutMs < 0)) {
+    throw new ImagineError("timeoutMs must be a non-negative number or Infinity.");
+  }
+}
 
 /**
  * An AbortSignal that fires on the caller's signal or after `ms`. Call `done()` once the work ends.
