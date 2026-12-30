@@ -140,7 +140,18 @@ export class Imagine {
       }
       timeout.done();
 
-      if (response.ok) return parsed as Envelope<T>;
+      if (response.ok) {
+        if (
+          typeof parsed !== "object" ||
+          parsed === null ||
+          !("status" in parsed) ||
+          parsed.status !== "success" ||
+          !Object.hasOwn(parsed, "data")
+        ) {
+          throw new ImagineError(`Invalid response envelope for ${method} ${path}`, { status: response.status });
+        }
+        return parsed as Envelope<T>;
+      }
 
       const error = toError(response, parsed);
       const retryable = response.status === 429 || (response.status >= 500 && idempotent);

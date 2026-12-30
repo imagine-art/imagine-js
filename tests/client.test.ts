@@ -111,6 +111,29 @@ describe("Imagine client", () => {
     await expect(client().models.cost()).rejects.toThrow(/HTTP 502/);
   });
 
+  it.each(["", "null", "{}", '{"status":"success"}', '{"status":"error","data":null}', "[]"])(
+    "rejects malformed successful response envelopes (%s)",
+    async (body) => {
+      const { calls } = mockFetch({ status: 200, body });
+      const error = await client({ maxRetries: 2 }).models.cost().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ImagineError);
+      expect(error).toMatchObject({ status: 200, message: expect.stringMatching(/Invalid response envelope/) });
+      expect(calls).toHaveLength(1);
+    },
+  );
+
+  it("does not retry a POST with an invalid success envelope", async () => {
+    const { calls } = mockFetch({ status: 200, body: {} });
+    await expect(client({ maxRetries: 2 }).image.generate({ model: "m", input: {} }, { wait: false }))
+      .rejects.toBeInstanceOf(ImagineError);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("accepts a successful envelope with an explicitly null data field", async () => {
+    mockFetch(ok(null));
+    await expect(client().models.cost()).resolves.toBeNull();
+  });
+
   it("reads Retry-After on a 429", async () => {
     mockFetch(fail(429, 1300, "Rate limit reached", { "Retry-After": "7" }));
     const error = await client().models.cost().catch((e: unknown) => e);
