@@ -70,7 +70,7 @@ export class Apps {
     try {
       return await Promise.all(
         runs.map((run) =>
-          this.wait(run.task_id, { ...options, signal: siblings.signal }).catch((error: unknown) => {
+          this.waitForRun(run.task_id, { ...options, signal: siblings.signal }, { submitted: true }).catch((error: unknown) => {
             // This run failed, so tell the other runs to stop polling
             siblings.abort(error);
             throw error;
@@ -94,7 +94,11 @@ export class Apps {
   }
 
   /** Polls an App run until it completes. Throws GenerationFailedError if it fails. */
-  async wait(taskId: string, options: PollOptions = {}): Promise<AppRun> {
+  wait(taskId: string, options: PollOptions = {}): Promise<AppRun> {
+    return this.waitForRun(taskId, options, { submitted: false });
+  }
+
+  private async waitForRun(taskId: string, options: PollOptions, { submitted }: { submitted: boolean }): Promise<AppRun> {
     const run = await poll(
       (signal) => this.status(taskId, { signal }),
       (r) => r.status === "completed" || r.status === "failed",
@@ -102,6 +106,7 @@ export class Apps {
         intervalMs: options.pollIntervalMs ?? 5000,
         timeoutMs: options.timeoutMs ?? 10 * 60_000,
         what: `App run ${taskId}`,
+        submitted,
         signal: options.signal,
       },
     );

@@ -51,5 +51,5 @@ export class GenerationFailedError extends ImagineError {
   }
 }
 
-/** Polling gave up before the job finished. The job may still finish later. */
+/** Polling gave up before the job finished. The job may still finish later. `cause` is the last status check's error, if it failed. */
 export class PollTimeoutError extends ImagineError {}

@@ -1,5 +1,6 @@
 import type { Imagine } from "../client.js";
 import type { GenerateParams, Generation, WaitOptions } from "../types.js";
+import { waitForGeneration } from "./generations.js";
 
 class Generator {
   constructor(
@@ -15,7 +16,8 @@ class Generator {
   async generate(params: GenerateParams, options: WaitOptions = {}): Promise<Generation> {
     const submitted = await this.client.request<Generation>("POST", this.path, { body: params, signal: options.signal });
     if (options.wait === false) return submitted;
-    return this.client.generations.wait(submitted.id, { ...options, pollIntervalMs: options.pollIntervalMs ?? this.pollIntervalMs });
+    const pollIntervalMs = options.pollIntervalMs ?? this.pollIntervalMs;
+    return waitForGeneration(this.client, submitted.id, { ...options, pollIntervalMs }, { submitted: true });
   }
 }
 
