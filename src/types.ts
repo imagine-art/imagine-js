@@ -77,6 +77,11 @@ export interface Generation {
   [key: string]: unknown;
 }
 
+export interface BatchOptions extends PollOptions {
+  /** Maximum jobs submitted and awaiting completion at once. Defaults to 2. */
+  concurrency?: number | undefined;
+}
+
 export interface GenerateParams {
   /** A model ID from `imagine.models.list()`, such as "imagineart-2.0". */
   model: string;

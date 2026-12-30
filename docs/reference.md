@@ -53,6 +53,21 @@ const pending = await imagine.image.generate({ model: "z-image-turbo", input: { 
 pending.status; // "pending"
 ```
 
+### Generate several images or videos
+
+```ts
+const jobs = ["forest", "desert", "ocean"].map(prompt => ({ model: "z-image-turbo", input: { prompt } }));
+const results = await imagine.image.generateBatch(jobs, { concurrency: 2 });
+for (const result of results) {
+  if (result.status === "fulfilled") console.log(result.value.images);
+  else console.error(result.reason);
+}
+```
+
+`video.generateBatch` works the same way. Each item is a separate paid request. Up to two jobs run at once by default, including polling. Results stay in input order even if one fails. Set a positive integer `concurrency` to change the limit. Each job has its own `timeoutMs` and `pollIntervalMs`.
+
+Aborting the shared `signal` stops polling and leaves queued jobs unsubmitted. Both appear as rejected entries. Already accepted jobs may still finish and incur charges.
+
 ## Generations
 
 ```ts
