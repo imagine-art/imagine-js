@@ -84,6 +84,31 @@ export interface GenerateParams {
   input: Record<string, unknown>;
 }
 
+export interface ValidationOptions extends RequestOptions {
+  /** Use a model from models.list() or models.listAll() without fetching the catalog again. */
+  model?: Model | undefined;
+}
+
+export interface GenerateOptions extends WaitOptions {
+  /** Check inputs before submitting. Pass a model to check locally, or true to look it up. */
+  validate?: boolean | Model | undefined;
+}
+
+export type ValidationCode =
+  | "unknown_model" | "model_mismatch" | "wrong_model_type" | "invalid_input"
+  | "unknown_field" | "required" | "type" | "choice" | "min" | "max" | "min_length" | "max_length";
+
+export interface ValidationIssue {
+  /** The input name, or null for an issue with the model or input object as a whole. */
+  field: string | null;
+  code: ValidationCode;
+  message: string;
+}
+
+export type ValidationResult =
+  | { valid: true; issues: [] }
+  | { valid: false; issues: ValidationIssue[] };
+
 export interface ListGenerationsParams extends ListParams {
   model?: string | undefined;
   status?: GenerationStatus | undefined;

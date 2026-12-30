@@ -1,3 +1,5 @@
+import type { ValidationIssue } from "./types.js";
+
 /** Base class for every error the SDK throws. */
 export class ImagineError extends Error {
   /** HTTP status, when the error came from an API response. */
@@ -21,6 +23,13 @@ export class ImagineError extends Error {
 
 /** 401: the API key is missing, invalid, revoked or expired. */
 export class AuthenticationError extends ImagineError {}
+
+/** An opt-in generation check failed before the SDK sent the job. */
+export class InputValidationError extends ImagineError {
+  constructor(readonly issues: ValidationIssue[]) {
+    super(`Invalid generation inputs: ${issues.map((issue) => issue.message).join(" ")}`);
+  }
+}
 
 /** 402: the organization is out of credits, or the key reached its credit limit (code 1210). */
 export class InsufficientCreditsError extends ImagineError {}
