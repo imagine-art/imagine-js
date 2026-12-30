@@ -53,6 +53,20 @@ const pending = await imagine.image.generate({ model: "z-image-turbo", input: { 
 pending.status; // "pending"
 ```
 
+### Follow generation progress
+
+```ts
+const result = await imagine.video.generate(params, {
+  onProgress(status, id) {
+    console.log(id, status);
+  },
+});
+```
+
+The synchronous callback receives the first observed status and each change. Repeated polls with the same status are silent. A job can skip straight to `completed`. A `failed` status is reported before the usual `GenerationFailedError`. Throwing from the callback stops the local wait, but does not cancel the server job.
+
+Both image and video generation report submission even with `wait: false`. Pass `onProgress` to `imagine.generations.wait(id, options)` to follow an existing job from its first status check.
+
 ## Generations
 
 ```ts
