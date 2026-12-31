@@ -46,7 +46,9 @@ export class Imagine {
     if (!apiKey) {
       throw new ImagineError("Missing API key: pass `apiKey` or set the IMAGINE_API_KEY environment variable.");
     }
+    checkHeader(`Bearer ${apiKey}`, "`apiKey` (or IMAGINE_API_KEY)");
     this.#apiKey = apiKey;
+    if (options.appName !== undefined) checkHeader(options.appName, "`appName`");
     this.#appName = options.appName;
     const baseURL = stripTrailingSlashes(options.baseURL ?? env("IMAGINE_BASE_URL") ?? DEFAULT_BASE_URL);
     // Every request sends the API key to this origin, so refuse a plaintext
@@ -190,6 +192,18 @@ function backoff(attempt: number): number {
 /** An environment variable, or undefined when it is unset or empty, or there is no `process` (browsers, some edge runtimes). */
 function env(name: string): string | undefined {
   return (typeof process === "undefined" ? undefined : process.env[name]) || undefined;
+}
+
+/** Throws when fetch would refuse to send `value` as a header, which it would do on every request. */
+function checkHeader(value: string, option: string): void {
+  try {
+    new Headers({ "X-Check": value });
+  } catch {
+    // Without the cause: its message can quote the value, which may be the API key.
+    throw new ImagineError(
+      `${option} has a character that cannot be sent in an HTTP header, such as a curly quote, a dash like "–", an emoji or a line break.`,
+    );
+  }
 }
 
 /** The URL without trailing slashes. A loop, not a regex, so a long run of slashes stays linear time. */
