@@ -8,7 +8,14 @@ import { GenerationFailedError, Imagine, ImagineError } from "@imagineartofficia
 const imagine = new Imagine({ appName: "my-next-app" }); // reads IMAGINE_API_KEY
 
 export async function POST(request: Request): Promise<Response> {
-  const { prompt } = (await request.json()) as { prompt?: unknown };
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
+  }
+  const prompt = body !== null && typeof body === "object" && "prompt" in body ? body.prompt : undefined;
   if (typeof prompt !== "string" || prompt.trim() === "") {
     return Response.json({ error: "prompt is required" }, { status: 400 });
   }
