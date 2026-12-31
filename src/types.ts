@@ -104,7 +104,7 @@ export interface UploadedFile {
 }
 
 export interface UploadOptions extends RequestOptions {
-  /** MIME type, such as "image/png". Guessed from a Blob's type or a file path's extension when left out. */
+  /** MIME type, such as "image/png". Guessed from a Blob's type, a File's name or a file path's extension when left out. */
   contentType?: string | undefined;
   /** Wait until the file is processed and its URL works (default). */
   wait?: boolean | undefined;
