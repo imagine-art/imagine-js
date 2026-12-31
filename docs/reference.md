@@ -72,6 +72,8 @@ for await (const g of imagine.generations.listAll({ model: "z-image-turbo", stat
 
 `generations`, `files`, `apps` and `models` each have a `list()`, which returns one page (only 20 models without a `limit`, for example), and a `listAll()`, which goes through every item. `listAll()` requests a page only when your loop reaches it, so you can `break` at any time. There, `limit` sets the page size, not the total.
 
+When iteration starts, `listAll()` copies the filters and page size for that traversal. Editing or reusing the original params object afterward does not change subsequent pages; start a new traversal to use different filters.
+
 To page by hand, pass the same filters again with the cursor:
 
 ```ts

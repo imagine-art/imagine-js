@@ -9,7 +9,9 @@ export async function* paginate<T, P extends ListParams>(
   params: P,
   options: RequestOptions,
 ): AsyncGenerator<T, void, undefined> {
-  let next = params;
+  // Capture filters when iteration starts: callers may reuse or edit their params while we yield.
+  const initial = { ...params };
+  let next = initial;
   for (;;) {
     const { data, pagination } = await list(next, options);
     for (const item of data) {
@@ -17,6 +19,6 @@ export async function* paginate<T, P extends ListParams>(
       yield item;
     }
     if (!pagination?.has_more || !pagination.next_cursor) return;
-    next = { ...params, cursor: pagination.next_cursor };
+    next = { ...initial, cursor: pagination.next_cursor };
   }
 }
