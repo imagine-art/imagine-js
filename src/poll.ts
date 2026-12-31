@@ -16,6 +16,11 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** 0.5 s, 1 s, 2 s ... up to 8 s, with ±25% jitter. */
+export function backoff(attempt: number): number {
+  return Math.min(8000, 500 * 2 ** attempt) * (0.75 + Math.random() * 0.5);
+}
+
 /** Time kept back for the last status check, so its answer can arrive before the deadline. */
 const LAST_CHECK_MS = 1000;
 

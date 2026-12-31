@@ -214,6 +214,50 @@ describe("files.upload", () => {
   });
 });
 
+describe("files.upload retries", () => {
+  const finished = ok({ id: "f1", status: "finished" });
+  const send = (options = {}) =>
+    client({ maxRetries: 2 }).files.upload(new Uint8Array([1, 2]), { contentType: "image/png", ...options });
+
+  it("sends the bytes again after a 5xx, a 429 or a network error, without creating a second upload", async () => {
+    vi.useFakeTimers();
+    for (const problem of [{ status: 503 }, { status: 429 }, new TypeError("fetch failed")]) {
+      const { calls } = mockFetch(created, problem, { status: 200 }, finished);
+      const promise = send();
+      await vi.runAllTimersAsync();
+      await expect(promise).resolves.toMatchObject({ id: "f1", status: "finished" });
+      expect(calls.map((call) => call.method)).toEqual(["POST", "PUT", "PUT", "GET"]);
+      expect(calls[2]!.url.href).toBe(calls[1]!.url.href);
+      expect(calls[2]!.body).toEqual(new Uint8Array([1, 2]));
+      expect(calls[2]!.headers.authorization).toBeUndefined();
+    }
+  });
+
+  it("gives up after maxRetries, and never repeats a refused upload", async () => {
+    vi.useFakeTimers();
+    const busy = mockFetch(created, { status: 503 }, { status: 503 }, { status: 503 });
+    const promise = send().catch((e: unknown) => e);
+    await vi.runAllTimersAsync();
+    expect(await promise).toMatchObject({ status: 503, message: "Uploading the file failed: HTTP 503" });
+    expect(busy.calls).toHaveLength(4);
+
+    const refused = mockFetch(created, { status: 403 });
+    await expect(send()).rejects.toMatchObject({ status: 403 });
+    expect(refused.calls).toHaveLength(2);
+  });
+
+  it("stops waiting for the next try when the caller cancels", async () => {
+    vi.useFakeTimers();
+    const { calls } = mockFetch(created, { status: 503 });
+    const controller = new AbortController();
+    const promise = send({ signal: controller.signal }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort(new Error("stop"));
+    expect(await promise).toMatchObject({ message: "stop" });
+    expect(calls).toHaveLength(2);
+  });
+});
+
 describe("files.upload timeouts", () => {
   const createdBody = JSON.stringify(created.body);
 
@@ -229,7 +273,7 @@ describe("files.upload timeouts", () => {
         );
       }),
     );
-    const error = await client({ timeoutMs: 20 })
+    const error = await client({ timeoutMs: 20, maxRetries: 2 })
       .files.upload(new Uint8Array([1]), { contentType: "image/png" })
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ConnectionError);

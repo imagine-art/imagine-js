@@ -6,7 +6,7 @@ import {
   InternalServerError,
   RateLimitError,
 } from "./errors.js";
-import { linkSignal, sleep } from "./poll.js";
+import { backoff, linkSignal, sleep } from "./poll.js";
 import { Apps } from "./resources/apps.js";
 import { Files } from "./resources/files.js";
 import { Generations } from "./resources/generations.js";
@@ -180,11 +180,6 @@ function parseRetryAfter(value: string | null): number | undefined {
   if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
   const date = Date.parse(value);
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
-}
-
-/** 0.5 s, 1 s, 2 s ... up to 8 s, with ±25% jitter. */
-function backoff(attempt: number): number {
-  return Math.min(8000, 500 * 2 ** attempt) * (0.75 + Math.random() * 0.5);
 }
 
 /** An environment variable, or undefined when it is unset or empty, or there is no `process` (browsers, some edge runtimes). */

@@ -1,7 +1,7 @@
 import type { Imagine } from "../client.js";
 import { ConnectionError, ImagineError, InternalServerError } from "../errors.js";
 import { paginate } from "../paginate.js";
-import { linkSignal, poll, Retry } from "../poll.js";
+import { backoff, linkSignal, poll, Retry, sleep } from "../poll.js";
 import { parseSecureURL } from "../secure-url.js";
 import type { FileSummary, ListParams, Page, RequestOptions, UploadedFile, UploadOptions } from "../types.js";
 
@@ -45,27 +45,7 @@ export class Files {
     // sending any bytes, so a plaintext or malformed URL returned by the API
     // cannot receive the file or point the upload at an unintended address.
     const uploadURL = parseSecureURL(created.upload_url, "The upload URL returned by the API");
-    const timeoutMs = this.client.timeoutMs + Math.ceil((size / (1024 * 1024)) * MS_PER_MB);
-    const timeout = linkSignal(timeoutMs, options.signal);
-    let put: Response;
-    try {
-      put = await fetch(uploadURL, {
-        method: "PUT",
-        headers: { "Content-Type": contentType },
-        body: body as NonNullable<RequestInit["body"]>,
-        signal: timeout.signal,
-      });
-      await put.arrayBuffer(); // drain the reply inside the timeout
-    } catch (cause) {
-      if (options.signal?.aborted) throw options.signal.reason;
-      throw new ConnectionError(
-        timeout.timedOut ? `Upload timed out after ${Math.round(timeoutMs / 1000)} s` : `Upload failed: ${String(cause)}`,
-        { cause },
-      );
-    } finally {
-      timeout.done();
-    }
-    if (!put.ok) throw new ImagineError(`Uploading the file failed: HTTP ${put.status}`, { status: put.status });
+    await this.put(uploadURL, body, { size, contentType, signal: options.signal });
 
     const url = ASSET_URL + created.id;
     if (options.wait === false) {
@@ -86,6 +66,47 @@ export class Files {
     );
     if (done.status === "error") throw new ImagineError(`File ${created.id} could not be processed`, { body: done });
     return done;
+  }
+
+  /**
+   * Sends the bytes to the signed storage URL. Sending the same file again replaces it, so unlike the request
+   * that created the upload this one is safe to repeat after a network error, a 429 or a 5xx.
+   */
+  private async put(
+    url: URL,
+    body: Uint8Array | Blob,
+    { size, contentType, signal }: { size: number; contentType: string; signal: AbortSignal | undefined },
+  ): Promise<void> {
+    const timeoutMs = this.client.timeoutMs + Math.ceil((size / (1024 * 1024)) * MS_PER_MB);
+    for (let attempt = 0; ; attempt += 1) {
+      let response: Response | undefined;
+      let failure: ConnectionError | undefined;
+      const timeout = linkSignal(timeoutMs, signal);
+      try {
+        response = await fetch(url, {
+          method: "PUT",
+          headers: { "Content-Type": contentType },
+          body: body as NonNullable<RequestInit["body"]>,
+          signal: timeout.signal,
+        });
+        await response.arrayBuffer(); // drain the reply inside the timeout
+      } catch (cause) {
+        if (signal?.aborted) throw signal.reason;
+        failure = new ConnectionError(
+          timeout.timedOut ? `Upload timed out after ${Math.round(timeoutMs / 1000)} s` : `Upload failed: ${String(cause)}`,
+          { cause },
+        );
+      } finally {
+        timeout.done();
+      }
+      if (!failure && response?.ok) return;
+      // Another slow try after a timeout could keep the caller waiting for many more minutes.
+      const temporary = failure ? !timeout.timedOut : response?.status === 429 || (response?.status ?? 0) >= 500;
+      if (!temporary || attempt >= this.client.maxRetries) {
+        throw failure ?? new ImagineError(`Uploading the file failed: HTTP ${response?.status}`, { status: response?.status });
+      }
+      await sleep(backoff(attempt), signal);
+    }
   }
 
   /** The processing status of an upload. */
