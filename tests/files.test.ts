@@ -144,6 +144,20 @@ describe("files.upload", () => {
     expect(calls[0]!.body).toEqual({ content_type: "audio/wav", content_length: 4 });
   });
 
+  it("guesses the type of a File without one from its name", async () => {
+    const file = new File([new Uint8Array([1])], "Holiday.HEIC");
+    expect(file.type).toBe("");
+    const { calls } = mockFetch(created, { status: 200 });
+    await client().files.upload(file, { wait: false });
+    expect(calls[0]!.body).toEqual({ content_type: "image/heic", content_length: 1 });
+
+    const typed = mockFetch(created, { status: 200 });
+    await client().files.upload(new File(["x"], "photo.png", { type: "image/webp" }), { wait: false });
+    expect(typed.calls[0]!.body).toMatchObject({ content_type: "image/webp" });
+
+    await expect(client().files.upload(new File(["x"], "notes"))).rejects.toThrow(/Pass `contentType`/);
+  });
+
   it("needs a content type it can't guess, and a non-empty file", async () => {
     const { fn } = mockFetch();
     await expect(client().files.upload(new Uint8Array([1]))).rejects.toThrow(/contentType/);

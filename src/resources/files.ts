@@ -144,14 +144,20 @@ function checkSize(size: number): void {
   if (size < 1 || size > MAX_BYTES) throw new ImagineError(`Files must be 1 byte to 100 MB; this one is ${size} bytes.`);
 }
 
-/** Guesses the file type from a path's extension, or uses the type a Blob already carries. */
+/** Uses the type a Blob or File already carries, or guesses it from the extension of a path or a File's name. */
 function guessContentType(file: Uint8Array | Blob | string): string | undefined {
-  if (typeof file === "string") {
-    const extension = file.split(".").pop()?.toLowerCase() ?? "";
-    // Only look at the types we listed ourselves. Without this check a path such as
-    // take.constructor would pick up a built in JavaScript function as its file type.
-    return Object.hasOwn(TYPES, extension) ? TYPES[extension] : undefined;
-  }
-  if (typeof Blob !== "undefined" && file instanceof Blob && file.type) return file.type;
-  return undefined;
+  if (typeof file === "string") return typeOfName(file);
+  if (typeof Blob === "undefined" || !(file instanceof Blob)) return undefined;
+  if (file.type) return file.type;
+  // Runtimes leave the type of a File empty when they do not know the extension or were not told it: browsers do
+  // for .heic, and `new File([bytes], "photo.png")` does everywhere. Its name still says what it is.
+  const { name } = file as { name?: unknown };
+  return typeof name === "string" ? typeOfName(name) : undefined;
+}
+
+function typeOfName(name: string): string | undefined {
+  const extension = name.split(".").pop()?.toLowerCase() ?? "";
+  // Only look at the types we listed ourselves. Without this check a path such as
+  // take.constructor would pick up a built in JavaScript function as its file type.
+  return Object.hasOwn(TYPES, extension) ? TYPES[extension] : undefined;
 }
