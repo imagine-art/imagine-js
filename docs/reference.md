@@ -153,7 +153,7 @@ Prices are in credits; one credit is $0.003.
 
 ## Errors
 
-Every error is an `ImagineError` with `status` (HTTP), `code` (ImagineArt's error code), `message` and the response `body`.
+Every error is an `ImagineError` with `status` (HTTP), `code` (ImagineArt's error code), `message` and the response `body`. A request body that cannot be encoded as JSON (for example, one containing a BigInt or circular reference) throws an `ImagineError` before any HTTP request. Its `cause` contains the original serialization error.
 
 | Class | When |
 |---|---|

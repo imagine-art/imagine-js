@@ -91,7 +91,16 @@ export class Imagine {
     };
     if (this.#appName) headers["X-Imagine-App"] = this.#appName;
     if (init.body !== undefined) headers["Content-Type"] = "application/json";
-    const body = init.body === undefined ? null : JSON.stringify(init.body);
+    let body: string | null = null;
+    if (init.body !== undefined) {
+      try {
+        const serialized = JSON.stringify(init.body);
+        if (serialized === undefined) throw new TypeError("No JSON value");
+        body = serialized;
+      } catch (cause) {
+        throw new ImagineError("Request body could not be serialized as JSON.", { cause });
+      }
+    }
     // A POST that reached the server may have started (and charged for) a generation, so only a 429,
     // which the server rejected before doing anything, is safe to resend.
     const idempotent = method === "GET" || method === "DELETE";

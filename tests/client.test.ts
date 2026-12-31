@@ -136,6 +136,46 @@ describe("Imagine client", () => {
     expect(calls).toHaveLength(3);
   });
 
+  it("rejects a BigInt in a generation input with an SDK error before fetch", async () => {
+    const { fn } = mockFetch();
+    const error = await client().image.generate({ model: "m", input: { seed: 42n } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ImagineError);
+    expect(error).toMatchObject({ message: "Request body could not be serialized as JSON.", status: undefined });
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("rejects circular generation input with an SDK error before fetch", async () => {
+    const { fn } = mockFetch();
+    const input: Record<string, unknown> = {};
+    input.self = input;
+    await expect(client().video.generate({ model: "m", input })).rejects.toBeInstanceOf(ImagineError);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("rejects a throwing toJSON without putting its message in the SDK error", async () => {
+    const { fn } = mockFetch();
+    const input = { toJSON() { throw new Error("private input detail"); } };
+    const error = await client().image.generate({ model: "m", input }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ImagineError);
+    expect(error).toMatchObject({ message: "Request body could not be serialized as JSON." });
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("rejects a supplied body that serializes to undefined before fetch", async () => {
+    const { fn } = mockFetch();
+    const params = { model: "m", input: {}, toJSON() { return undefined; } };
+    await expect(client().image.generate(params, { wait: false })).rejects.toBeInstanceOf(ImagineError);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("serializes valid JSON once and preserves false, zero and null", async () => {
+    const { calls } = mockFetch(ok({ id: "g1", status: "pending" }));
+    const toJSON = vi.fn(() => ({ enabled: false, seed: 0, optional: null }));
+    await client().image.generate({ model: "m", input: { toJSON } }, { wait: false });
+    expect(toJSON).toHaveBeenCalledTimes(1);
+    expect(calls[0]!.body).toEqual({ model: "m", input: { enabled: false, seed: 0, optional: null } });
+  });
+
   it("does not retry a POST after a 5xx, since it may already have started a generation", async () => {
     const { calls } = mockFetch(fail(500, 1, "boom"));
     await expect(client({ maxRetries: 2 }).image.generate({ model: "m", input: {} })).rejects.toBeInstanceOf(
