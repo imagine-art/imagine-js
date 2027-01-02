@@ -52,6 +52,11 @@ export class Imagine {
     // Every request sends the API key to this origin, so refuse a plaintext
     // or otherwise unsafe URL before the client can be used at all.
     parseSecureURL(baseURL, "`baseURL`");
+    // Paths are appended to this string, so a query or hash would swallow every endpoint path.
+    // Checked on the string: `new URL("https://host/v1?").search` is empty. Not echoed, like the errors above.
+    if (/[?#]/.test(baseURL)) {
+      throw new ImagineError("`baseURL` must not contain a query string (?) or a fragment (#).");
+    }
     this.baseURL = baseURL;
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.maxRetries = options.maxRetries ?? 2;

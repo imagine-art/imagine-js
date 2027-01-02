@@ -58,6 +58,27 @@ describe("Imagine client", () => {
     expect(fn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "https://api.example.test/v1?token=secret",
+    "https://api.example.test/v1#secret",
+    "https://api.example.test/v1?",
+    "https://api.example.test/v1#",
+    "https://api.example.test/v1?/",
+  ])("refuses a baseURL whose query or hash would swallow every path, without quoting it: %s", (baseURL) => {
+    const { fn } = mockFetch();
+    let error: unknown;
+    try {
+      client({ baseURL });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ImagineError);
+    expect((error as ImagineError).message).toMatch(/`baseURL` must not contain a query string/);
+    expect((error as ImagineError).message).not.toContain("example.test");
+    expect((error as ImagineError).message).not.toContain("secret");
+    expect(fn).not.toHaveBeenCalled();
+  });
+
   it("refuses an unsafe IMAGINE_BASE_URL", () => {
     vi.stubEnv("IMAGINE_BASE_URL", "http://api.example.test/v1");
     expect(() => client()).toThrow(/baseURL.*https/);
